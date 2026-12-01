@@ -1,0 +1,44 @@
+recipes:
+  - id: honey_sweet_tea
+    display_name: "<gold>Sunset Honey"
+    ingredients:
+      - HONEY_BOTTLE
+      - SWEET_BERRIES
+    ideal_time_seconds: 60
+    window_seconds: 15
+    color_hex: "#E0A33C"
+    lore:
+      - "<gray>Sweet and warm, perfect for the evening."
+    effects:
+      - type: REGENERATION
+        duration_seconds: 60
+        amplifier: 0
+  - id: ember_tonic
+    display_name: "<red>Ember Tonic"
+    ingredients:
+      - NETHER_WART
+      - GLOWSTONE_DUST
+    ideal_time_seconds: 90
+    window_seconds: 20
+    color_hex: "#B03A2E"
+    lore:
+      - "<gray>Hot, fiery, and it bites."
+    effects:
+      - type: FIRE_RESISTANCE
+        duration_seconds: 120
+        amplifier: 0
+  - id: moon_blossom_drink
+    display_name: "<light_purple>Moon Blossom Brew"
+    ingredients:
+      - PINK_PETALS
+      - GLOW_BERRIES
+      - HONEY_BOTTLE
+    ideal_time_seconds: 120
+    window_seconds: 30
+    color_hex: "#8E7CC3"
+    lore:
+      - "<gray>Night-blooming flowers that whisper softly."
+    effects:
+      - type: NIGHT_VISION
+        duration_seconds: 180
+        amplifier: 0

@@ -1,0 +1,63 @@
+package com.server.brewing.engine
+
+import org.bukkit.Material
+import org.bukkit.block.Block
+import org.bukkit.block.BlockFace
+import org.bukkit.block.data.BlockData
+import org.bukkit.block.data.Levelled
+import org.bukkit.block.data.Lightable
+
+/**
+ * Detects brewing stations: water cauldron above a lit heat source.
+ */
+object BrewStation {
+
+    /**
+     * True if block is a water cauldron with at least 1 water level.
+     */
+    @JvmStatic
+    fun isWaterCauldron(block: Block): Boolean =
+        block.type == Material.WATER_CAULDRON && waterLevel(block) >= 1
+
+    /**
+     * Water level of cauldron (1-3). Block data read directly because
+     * `org.bukkit.block.Cauldron` was removed in 26.1.
+     */
+    @JvmStatic
+    fun waterLevel(block: Block): Int = waterLevel(block.blockData)
+
+    /**
+     * Water level from block data. Level 1 means full; 2 and 3 mean decreasing.
+     */
+    @JvmStatic
+    fun waterLevel(data: BlockData): Int = (data as? Levelled)?.level ?: 0
+
+    /**
+     * Single heat source block directly below the cauldron, or null if none.
+     */
+    @JvmStatic
+    fun heatSourceOf(cauldron: Block): HeatSource? = heatSourceAt(cauldron.getRelative(BlockFace.DOWN))
+
+    /**
+     * Heat source at a block, or null if the block is not a lit heat source.
+     */
+    @JvmStatic
+    fun heatSourceAt(block: Block): HeatSource? {
+        val source = HeatSource.byMaterial(block.type) ?: return null
+        if (source == HeatSource.MAGMA_BLOCK) {
+            return source
+        }
+        val data = block.blockData
+        if (data is Lightable && data.isLit) {
+            return source
+        }
+        return null
+    }
+
+    /**
+     * True if the cauldron is a valid brewing station.
+     */
+    @JvmStatic
+    fun isValidStation(cauldron: Block): Boolean =
+        isWaterCauldron(cauldron) && heatSourceOf(cauldron) != null
+}

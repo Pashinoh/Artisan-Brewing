@@ -1,0 +1,60 @@
+package com.server.brewing.engine
+
+import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * Extraction time calculation, quality tier, and score.
+ *
+ * This class is pure: it doesn't touch Bukkit or the server, so rules in
+ * specs/brew-extraction-loop can be tested without a server.
+ */
+object ExtractionEngine {
+
+    /**
+     * Effective extraction time = real time since recipe locked multiplied by heat multiplier.
+     *
+     * @param elapsedNanos   real time since recipe locked, from [System.nanoTime]
+     * @param heatMultiplier heat multiplier
+     */
+    @JvmStatic
+    fun effectiveElapsedSeconds(elapsedNanos: Long, heatMultiplier: Double): Double =
+        (elapsedNanos / 1_000_000_000.0) * heatMultiplier
+
+    /**
+     * Quality tier based on effective extraction time relative to the ripening window.
+     *
+     * The ripening window spans from the ideal second to `ideal + window`. Time before
+     * the ideal second means not ripe, time within the window means ripe, time past the
+     * window means burnt.
+     */
+    @JvmStatic
+    fun tier(effectiveSeconds: Double, idealSeconds: Int, windowSeconds: Int, ruined: Boolean): QualityTier {
+        if (ruined) {
+            return QualityTier.BURNT
+        }
+        if (effectiveSeconds < idealSeconds) {
+            return QualityTier.WEAK
+        }
+        if (effectiveSeconds <= idealSeconds + windowSeconds) {
+            return QualityTier.ARTISAN
+        }
+        return QualityTier.BURNT
+    }
+
+    /**
+     * Score 0-100 indicating how close the effective extraction time is to the ideal time.
+     *
+     * Score 100 is achieved exactly at the ideal time; score 0 when the difference reaches or
+     * exceeds the ideal duration.
+     */
+    @JvmStatic
+    fun score(effectiveSeconds: Double, idealSeconds: Int): Int {
+        if (idealSeconds <= 0) {
+            return 0
+        }
+        val deviation = abs(effectiveSeconds - idealSeconds) / idealSeconds
+        return (100.0 * (1.0 - min(1.0, deviation))).roundToInt()
+    }
+}

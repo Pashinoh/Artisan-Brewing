@@ -1,0 +1,16 @@
+name: ArtisanBrewing
+version: '${version}'
+main: com.server.brewing.BrewingPlugin
+api-version: '26.1'
+description: Artisan brewing plugin for PaperMC 26.x
+libraries:
+  - org.jetbrains.kotlin:kotlin-stdlib:2.4.21
+commands:
+  brew:
+    description: Artisan Brewing administrator command
+    usage: /brew reload
+    permission: brewing.admin
+permissions:
+  brewing.admin:
+    description: Manage Artisan Brewing configuration
+    default: op

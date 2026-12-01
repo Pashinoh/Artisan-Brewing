@@ -1,0 +1,11 @@
+#visual task interval in ticks (20 ticks = 1 second)
+visual-task-interval-ticks: 10
+#maximum active brewing sessions per chunk
+max-active-cauldrons-per-chunk: 16
+#radius in blocks for particle and sound delivery
+visual-radius-blocks: 24
+#extraction time multiplier per heat source
+heat-multipliers:
+  CAMPFIRE: 1.0
+  SOUL_CAMPFIRE: 0.75
+  MAGMA_BLOCK: 1.4

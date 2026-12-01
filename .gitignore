@@ -1,0 +1,48 @@
+# Gradle
+build/
+.gradle/
+!gradle/wrapper/gradle-wrapper.jar
+.gradle/
+
+# Local Gradle user home (if the project uses a project-local one)
+gradle-user-home/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+out/
+.classpath
+.project
+.settings/
+nbproject/private/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local server state and smoke-test output
+world/
+world_nether/
+world_the_end/
+world*/
+logs/
+plugins/
+bukkit.yml
+spigot.yml
+paper-global.yml
+paper-world-defaults.yml
+server.properties
+eula.txt
+run/
+build/smoke-logs/
+
+# CodeGraph local index
+.codegraph/
+
+# Local environment overrides
+*.local
+.env
