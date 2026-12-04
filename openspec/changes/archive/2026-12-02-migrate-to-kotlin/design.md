@@ -140,15 +140,15 @@ For `switch`: `BeverageFactory.colorFor` is an exhaustive switch expression over
 
 ### D9 — The three maintained documents are edited in place
 
-**Decision.** Update `docs/GDD-Artisan Brewing-Plugin.md`, `docs/compat-26x.md`, and `docs/smoke-test-26x.md` in place. Do not create new documents, and do not touch `docs/spike-cauldron-placement.md`.
+**Decision.** Update `docs/design.md` and `README.md` in place. Do not create new documents, and do not touch the placement evidence (`docs/design.md` §A.4).
 
 **Rationale.** These documents are the project's evidence trail; replacing them with new files would break the cross-references between them and the specs. The content that must change:
 
 | Document | What changes |
 | :--- | :--- |
-| GDD | The source-tree listing (`*.java` → `*.kt`, new paths); the `compileJava` / `-Xlint:all -Werror` reference in §4; the toolchain row in §2.5; the §5.4 requirement-mapping rows for the modified and new `brew-platform-compat` requirements. |
-| `compat-26x.md` | The toolchain row (now a Kotlin JVM toolchain at target 25); the build-evidence line in §1; the deprecated-API section gains the note that Kotlin's `-Werror` enforces the ban; the spec path reference now points at the archived main specs. |
-| `smoke-test-26x.md` | The jar audit entry count (currently `33`); the new smoke-test timestamps and log excerpts; the Kotlin build command. |
+| `docs/design.md` | The source-tree listing (`*.java` → `*.kt`, new paths); the `compileJava` / `-Xlint:all -Werror` reference in §4; the toolchain row in §2.5; the §5.4 requirement-mapping rows for the modified and new `brew-platform-compat` requirements. |
+| `docs/design.md` §A | The toolchain row (now a Kotlin JVM toolchain at target 25); the build-evidence line in §1; the deprecated-API section gains the note that Kotlin's `-Werror` enforces the ban; the spec path reference now points at the archived main specs. |
+| `README.md` | The jar audit entry count (currently `33`); the new smoke-test timestamps and log excerpts; the Kotlin build command. |
 
 **Constraint.** The jar entry count cannot be known until the port is built. The task that updates this document must run the audit first and record the measured count — it must not be guessed.
 
@@ -168,13 +168,13 @@ The one deliberate exception is `BrewingPlugin`: it extends `JavaPlugin`, so it 
 
 **[Kotlin's `when` exhaustiveness can reject code Java accepted]** → For `QualityTier` and `BrewState` the port uses exhaustive `when` branches, matching the Java switches exactly. Where Java had a `default`, Kotlin gets an `else` branch with the same fallback value. No `default` branch is dropped and no new one is invented.
 
-**[Kotlin adds jar entries, changing the audit entry count]** → `META-INF/main.kotlin_module`, `<File>Kt$WhenMappings` classes for `when` over enums, and `*Companion` classes for companion objects all appear in the jar. **Verified** on a Kotlin class-shape probe. The count rises above the current 33; the exact figure is measured by the audit and written into `docs/smoke-test-26x.md`. The audit's pass/fail criteria are about forbidden prefixes and NMS references, neither of which the new entries affect.
+**[Kotlin adds jar entries, changing the audit entry count]** → `META-INF/main.kotlin_module`, `<File>Kt$WhenMappings` classes for `when` over enums, and `*Companion` classes for companion objects all appear in the jar. **Verified** on a Kotlin class-shape probe. The count rises above the current 33; the exact figure is measured by the audit and written into `README.md`. The audit's pass/fail criteria are about forbidden prefixes and NMS references, neither of which the new entries affect.
 
 **[Nullable declarations can turn a Java null check into a compile error]** → **Verified**: with a non-null `quality`, `if (quality == null)` is rejected as `condition is always 'false'`. Every field that Gson can null is declared nullable in D5, and the port must not "helpfully" tighten those types afterward.
 
 **[`java.util` collection imports fail the build]** → D2 documents the exact set. The port uses Kotlin's collection types; `java.util.ArrayList`, `HashMap`, `LinkedHashMap`, `EnumMap`, `Locale`, `UUID`, `Optional`, `Collections`, and `Objects` remain importable.
 
-**[A stale `openspec/changes/…` path in the docs points at an archived change]** → The prior change `add-phase-1-extraction-loop` has been archived to `openspec/changes/archive/2026-12-01-add-phase-1-extraction-loop/` with its deltas merged into `openspec/specs/`. `docs/GDD-Artisan Brewing-Plugin.md` and `docs/compat-26x.md` both reference the old path and are updated in place under D9.
+**[A stale `openspec/changes/…` path in the docs points at an archived change]** → The prior change `add-phase-1-extraction-loop` has been archived to `openspec/changes/archive/2026-12-01-add-phase-1-extraction-loop/` with its deltas merged into `openspec/specs/`. `docs/design.md` and `README.md` both reference the old path and are updated in place under D9.
 
 **[Porting 29 files could silently drop a rule]** → Mitigation: the 38 tests are ported assertion-for-assertion rather than rewritten, and the pure-logic classes (`ExtractionEngine`, `RecipeRegistry`, `BrewPayload`) carry the spec-critical rules. The build, the jar audit, and the three-version smoke test are the gates.
 

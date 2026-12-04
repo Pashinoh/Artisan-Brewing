@@ -9,12 +9,12 @@
 
 ## 2. Cauldron placement spike (implementation gate)
 
-- [x] 2.1 Run local server and test placing `CAULDRON` above `CAMPFIRE`, above `SOUL_CAMPFIRE`, and above `MAGMA_BLOCK` — verify: test results (success or rejection) written to `docs/spike-cauldron-placement.md`
+- [x] 2.1 Run local server and test placing `CAULDRON` above `CAMPFIRE`, above `SOUL_CAMPFIRE`, and above `MAGMA_BLOCK` — verify: test results (success or rejection) written to `docs/design.md` §A.4
 - [x] 2.2 If vanilla rejects cauldron placement above campfire, revise requirement "Valid brewing station" in spec `brew-extraction-loop` and GDD §2.1 to adjacent-cauldron-with-stove-marker model, then drop revision into task list — verify: `openspec validate add-phase-1-extraction-loop` passes without errors
 
 ## 3. Contract document (GDD v1.4)
 
-- [x] 3.1 Rewrite `docs/GDD-Artisan Brewing-Plugin.md` §2–§5 following spec: state machine and edge cases (recipe locks on exact match, chunk unload preserves session, harvest while `INFUSING` rejected, water level requirement, per-chunk cauldron cap), extraction curve and score formula, PDC payload v1, and 26+ policy (`api-version: '26.1'`, compile baseline 26.1, deprecated API ban, Adventure from server bundle) — verify: GDD contains mapping table of each spec requirement to GDD section
+- [x] 3.1 Rewrite `docs/design.md` §2–§5 following spec: state machine and edge cases (recipe locks on exact match, chunk unload preserves session, harvest while `INFUSING` rejected, water level requirement, per-chunk cauldron cap), extraction curve and score formula, PDC payload v1, and 26+ policy (`api-version: '26.1'`, compile baseline 26.1, deprecated API ban, Adventure from server bundle) — verify: GDD contains mapping table of each spec requirement to GDD section
 - [x] 3.2 Correct API claims disproved in GDD: `org.bukkit.block.Cauldron` replaced with block data reading `Levelled`, `EnchantmentGlintOverride` replaced `ItemMeta#setEnchantmentGlintOverride(Boolean)`, target written as baseline 26.1 with support range 26.x, and Adventure written from server bundle — verify: `Select-String` on GDD finds no `org.bukkit.block.Cauldron` or `EnchantmentGlintOverride` as class names
 - [x] 3.3 Add Acceptance Criteria §5 as scenario table (invalid preset, prefix rejection, chunk unload, harvest `INFUSING`, cancellation, radius cap, multi-version smoke test) with layered test strategy — verify: each table row has command or verification step
 - [x] 3.4 Update GDD header to version 1.4 with date and note that OpenSpec is behavior contract while GDD is narrative document — verify: header contains version, date, and note
@@ -57,7 +57,7 @@
 - [x] 9.1 Set up automated smoke test running Paper 26.1, 26.2, and 26.3 then ensuring plugin loads and plugin classes execute without errors — verify: smoke test command exits with status 0 and logs for each version saved — result: exit 0, all three versions PASS (run 1 Dec 2026 00:18–00:27); monitor reads `logs/latest.log` Paper, not stdout pipe, so `stop` command does not deadlock
 - [x] 9.2 Add runtime warning if server version newer than highest tested version — verify: warning log contains server version number when run on 26.3
 - [x] 9.3 Audit plugin jar: no Adventure library bundled into plugin and no references to server internal implementation packages — verify: jar listing and bytecode search clean
-- [x] 9.4 Document list of forbidden APIs with sources in `docs/compat-26x.md` — verify: file contains three `PotionMeta` methods marked deprecated-for-removal with source links — result: 5 methods `PotionMeta` identified `forRemoval=true` from bytecode paper-api 26.1.2 (`setBasePotionData`, `getBasePotionData`, `hasCustomName`, `getCustomName`, `setCustomName`), plus `setMainEffect` as deprecated without `forRemoval`
+- [x] 9.4 Document list of forbidden APIs with sources in `docs/design.md` §A.1 — verify: file contains three `PotionMeta` methods marked deprecated-for-removal with source links — result: 5 methods `PotionMeta` identified `forRemoval=true` from bytecode paper-api 26.1.2 (`setBasePotionData`, `getBasePotionData`, `hasCustomName`, `getCustomName`, `setCustomName`), plus `setMainEffect` as deprecated without `forRemoval`
 - [x] 9.5 Align GDD v1.4 with final implementation (class names, config keys, messages) and ensure no stale API claims remain — verify: cross-review GDD against code and spec, with `Select-String` clean of class names not in paper-api 26.1.2
 
 ## Workflow follow-up

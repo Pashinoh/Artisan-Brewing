@@ -2,7 +2,7 @@
 
 ## Context
 
-This repo is still green: one GDD document (`docs/GDD-Artisan Brewing-Plugin.md` v1.3), one `openspec/config.yaml`, and **zero lines of code**. No build file, `plugin.yml`, resources, or tests.
+This repo is still green: one design document (`docs/design.md`), one `openspec/config.yaml`, and **zero lines of code**. No build file, `plugin.yml`, resources, or tests.
 
 GDD v1.3 locked the Phase 1 scope and roadmap for Update 1.1–1.5, but it was written without verification against Paper 26.x. Verification done on 30 November 2026 produced the following facts, and these facts form the basis for decisions below:
 

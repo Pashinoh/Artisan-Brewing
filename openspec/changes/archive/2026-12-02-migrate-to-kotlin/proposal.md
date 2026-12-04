@@ -14,7 +14,7 @@ Porting to Kotlin lets the build use the compiler's own warning machinery instea
 - **BREAKING** The plugin declares the Kotlin standard library as a runtime library dependency in `plugin.yml`, so the server resolves it from Maven Central when the plugin is loaded. A server with no outbound network access must pre-seed that dependency, and the plugin jar no longer carries the standard library.
 - The plugin version becomes `0.1.0` (previously `1.0.0`), which also changes the built artifact name.
 - The project is placed under Git version control with an ignore file that excludes generated build output, Gradle caches, and local IDE state.
-- The three maintained documents are updated in place for the Kotlin build, the new source layout, the runtime library declaration, the new jar audit entry count, and the new smoke-test results. `docs/spike-cauldron-placement.md` is left untouched, and no normative rule in `openspec/` is rewritten.
+- The three maintained documents are updated in place for the Kotlin build, the new source layout, the runtime library declaration, the new jar audit entry count, and the new smoke-test results. The placement evidence (`docs/design.md` §A.4) is left untouched, and no normative rule in `openspec/` is rewritten.
 
 Behavior is otherwise unchanged: recipe matching, prefix rejection, the extraction curve, quality tiers and score, the state machine, the versioned payload format and its `brewing:payload` key, the monotonic clock, and the ban on server-internal APIs all keep their current meaning.
 
@@ -33,6 +33,6 @@ _(none, this change modifies an existing capability instead of introducing a new
 - **Build**: `build.gradle.kts` (Kotlin JVM plugin, toolchain, strict warnings, rewritten unused-import task), `settings.gradle.kts` (unchanged), and the Gradle wrapper stays on Gradle 9.9.3.
 - **Plugin metadata**: `src/main/resources/plugin.yml` gains a `libraries` entry for the Kotlin standard library; `plugin.yml`, `config.yml`, `messages.yml`, and `recipes.yml` keep their current schemas.
 - **Sources**: every file under `src/main/java` and `src/test/java` is ported and the Java trees are deleted.
-- **Documentation**: `docs/GDD-Artisan Brewing-Plugin.md`, `docs/compat-26x.md`, and `docs/smoke-test-26x.md` are updated in place.
+- **Documentation**: `docs/design.md` and `README.md` are updated in place.
 - **Tooling**: the workspace becomes a Git repository and gains a `.gitignore`.
 - **Runtime**: the plugin needs the server to resolve one runtime dependency at load time; no other runtime behavior changes.

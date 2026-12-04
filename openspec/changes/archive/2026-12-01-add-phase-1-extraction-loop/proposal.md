@@ -31,7 +31,7 @@ _(empty — no capability established yet in `openspec/specs/`.)_
 
 ## Impact
 
-- **Documentation**: `docs/GDD-Artisan Brewing-Plugin.md` v1.3 → v1.4 (§2–§5 rewritten following spec in this change; §1 and §3 roadmap stay).
+- **Documentation**: `docs/design.md` (§2–§5 rewritten following spec in this change; §1 and §3 roadmap stay).
 - **New project**: no code, build file, or resources. This change sets ground rules; Phase 1 implementation is the next step.
 - **Target runtime**: Paper 26.1+ (API baseline 26.1), Java 25, Gradle Kotlin DSL, `xyz.jpenilla.run-paper` 3.1.0.
 - **Data**: `recipes.yml`, `config.yml`, `messages.yml`, and PDC payload `brewing:payload` v1.
