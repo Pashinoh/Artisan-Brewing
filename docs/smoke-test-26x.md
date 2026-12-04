@@ -60,7 +60,7 @@ Each Paper version is **PASS** if all criteria below are met:
 
 ## Actual Run Results
 
-Latest run: **1 Dec 2026, 23:17 – 23:26** — command `scripts\smoke-test.ps1`, exit code **0**.
+Latest run: **4 Dec 2026, 12:44 – 12:53** — command `scripts\smoke-test.ps1`, exit code **0**.
 
 ```
 === Testing PaperMC version 26.1.2 ===
@@ -93,18 +93,18 @@ All versions PASSED
 Direct evidence from server logs (`build\smoke-logs\<version>.log`):
 
 ```
-[23:17:48] [Server thread/INFO]: [ArtisanBrewing] Artisan Brewing active (3 recipes loaded).   # 26.1.2
-[23:20:48] [Server thread/INFO]: [ArtisanBrewing] Artisan Brewing active (3 recipes loaded).   # 26.2
-[23:23:52] [Server thread/WARN]: [ArtisanBrewing] Server Paper 26.3 is newer than the highest tested version (26.2). Plugin behavior is not guaranteed on this release.
-[23:23:52] [Server thread/INFO]: [ArtisanBrewing] Artisan Brewing active (3 recipes loaded).   # 26.3
+[12:44:21] [Server thread/INFO]: [ArtisanBrewing] Artisan Brewing active (3 recipes loaded).   # 26.1.2
+[12:47:22] [Server thread/INFO]: [ArtisanBrewing] Artisan Brewing active (3 recipes loaded).   # 26.2
+[12:50:22] [Server thread/WARN]: [ArtisanBrewing] Server Paper 26.3 is newer than the highest tested version (26.2). Plugin behavior is not guaranteed on this release.
+[12:50:22] [Server thread/INFO]: [ArtisanBrewing] Artisan Brewing active (3 recipes loaded).   # 26.3
 ```
 
 Each run also shows the server resolving the declared runtime library before the plugin loads:
 
 ```
-[23:17:44] [Server thread/INFO]: [SpigotLibraryLoader] [ArtisanBrewing] Loading 1 libraries... please wait
-[23:17:46] [Server thread/INFO]: [SpigotLibraryLoader] [ArtisanBrewing] Loaded library ...\libraries\org\jetbrains\kotlin\kotlin-stdlib\2.4.21\kotlin-stdlib-2.4.21.jar
-[23:17:46] [Server thread/INFO]: [SpigotLibraryLoader] [ArtisanBrewing] Loaded library ...\libraries\org\jetbrains\annotations\13.0\annotations-13.0.jar
+[12:44:18] [Server thread/INFO]: [SpigotLibraryLoader] [ArtisanBrewing] Loading 1 libraries... please wait
+[12:44:18] [Server thread/INFO]: [SpigotLibraryLoader] [ArtisanBrewing] Loaded library ...\libraries\org\jetbrains\kotlin\kotlin-stdlib\2.4.21\kotlin-stdlib-2.4.21.jar
+[12:44:18] [Server thread/INFO]: [SpigotLibraryLoader] [ArtisanBrewing] Loaded library ...\libraries\org\jetbrains\annotations\13.0\annotations-13.0.jar
 ```
 
 Version warning on 26.3 is expected: 26.3 enters smoke test matrix (evidence of loading),
