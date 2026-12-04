@@ -147,8 +147,7 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
             20,
             0.3,
             0.3,
-            0.3,
-            0
+            0.3
         )
         cauldron.world.playSound(cauldron.location, Sound.BLOCK_FIRE_EXTINGUISH, 1.0f, 1.0f)
     }

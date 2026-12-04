@@ -164,8 +164,7 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
             20,
             0.3,
             0.3,
-            0.3,
-            0
+            0.3
         )
         block.world.playSound(block.location, Sound.BLOCK_FIRE_EXTINGUISH, 1.0f, 1.0f)
         plugin.messages().send(player, "session-cancelled")
@@ -178,8 +177,7 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
             10,
             0.3,
             0.3,
-            0.3,
-            0
+            0.3
         )
         plugin.messages().send(player, "session-ruined")
     }
