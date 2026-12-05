@@ -12,11 +12,37 @@ thermal-extraction brewing station. No client mod, no resource pack required, no
 | Gradle | Wrapper `9.9.3`, Kotlin DSL (`build.gradle.kts`) |
 | Language | Kotlin `2.4.21` (`kotlin("jvm")`), JVM target 25 |
 | Runtime library | `org.jetbrains.kotlin:kotlin-stdlib:2.4.21`, declared under `libraries:` in `plugin.yml` and resolved by Paper at plugin load — never shaded into the jar |
+| Server-provided library | `it.unimi.dsi:fastutil:8.5.18` (primitive collection maps for the session registry), shipped by Paper in its own runtime library folder — never shaded into the jar |
 
 > **Offline / air-gapped servers.** Paper downloads the declared runtime library from Maven Central on
 > first load and caches it under the server's `libraries/` directory. A server with no outbound network
 > access must pre-seed `org.jetbrains.kotlin:kotlin-stdlib:2.4.21` and its transitive
-> `org.jetbrains:annotations:13.0` into that cache, otherwise the plugin fails to load.
+> `org.jetbrains:annotations:13.0` into that cache, otherwise the plugin fails to load. The primitive
+> collection library is already part of the Paper runtime and needs no extra seeding.
+
+## Gameplay Summary
+
+- A water cauldron on a lit `CAMPFIRE`, `SOUL_CAMPFIRE`, or `MAGMA_BLOCK` is a brewing station.
+- Ingredients are matched in strict sequence; the recipe locks when the list matches exactly one recipe.
+- A brew cannot be pulled before `min-steep-ratio` (default `0.5`) of the ideal time has passed.
+- A harvest removes **one** water level, so a full cauldron yields up to three bottles from one batch.
+- `WEAK` carries only the first recipe effect, `ARTISAN` carries all of them, and a score of 95 or more
+  makes the brew `★ High Precision` with 25% longer effects.
+- The status line follows the player's crosshair, and active sessions survive a server restart.
+
+The full rules live in [`docs/design.md`](docs/design.md) and the normative contract in
+[`openspec/specs/`](openspec/specs/).
+
+## Runtime Files
+
+All files live in the plugin data folder `plugins/ArtisanBrewing/`:
+
+| File | Purpose |
+| :--- | :--- |
+| `config.yml` | Heat speed and window multipliers, steep ratio, high-precision threshold, visual radius, session cap |
+| `messages.yml` | Every player-facing MiniMessage string |
+| `recipes.yml` | Recipe presets (ingredients, ideal time, window, color, lore, effects) |
+| `active-sessions.json` | Active `INFUSING` / `BREWING` sessions, written on shutdown and consumed (read then deleted) on startup |
 
 ## Build, Audit & Verification Commands
 
