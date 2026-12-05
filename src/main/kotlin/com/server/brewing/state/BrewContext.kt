@@ -11,7 +11,7 @@ import org.bukkit.Material
  * Extraction time is measured with monotonic clock [System.nanoTime] so system
  * clock jumps don't affect brewing results.
  */
-class BrewContext(val key: BlockKey) {
+class BrewContext(val world: UUID, val position: PackedBlockPos) {
 
     private val id: UUID = UUID.randomUUID()
     private val ingredients = mutableListOf<Material>()
@@ -25,6 +25,7 @@ class BrewContext(val key: BlockKey) {
     private var peakAnnounced: Boolean = false
     private var starterUuid: UUID? = null
     private var starterName: String? = null
+    private var bottlesHarvested: Int = 0
 
     fun id(): UUID = id
 
@@ -49,6 +50,20 @@ class BrewContext(val key: BlockKey) {
     fun setStarter(uuid: UUID, name: String) {
         starterUuid = uuid
         starterName = name
+    }
+
+    /** Number of bottles already drawn from this batch. */
+    fun bottlesHarvested(): Int = bottlesHarvested
+
+    /** 1-based index of the next bottle of this batch. */
+    fun nextBatchIndex(): Int = bottlesHarvested + 1
+
+    /**
+     * Counts one harvested bottle and returns the new batch size.
+     */
+    fun recordHarvest(): Int {
+        bottlesHarvested++
+        return bottlesHarvested
     }
 
     /**
@@ -97,4 +112,34 @@ class BrewContext(val key: BlockKey) {
     }
 
     fun ageNanos(): Long = System.nanoTime() - createdAtNanos
+
+    /**
+     * Restores a persisted infusion without starting the extraction timer.
+     */
+    fun restoreInfusion(materials: List<Material>, harvested: Int) {
+        ingredients.clear()
+        ingredients.addAll(materials)
+        bottlesHarvested = harvested
+        state = BrewState.INFUSING
+    }
+
+    /**
+     * Restores a persisted brew. The lock timestamp is rebuilt from the stored elapsed
+     * time so that the extraction clock continues where it stopped instead of restarting.
+     */
+    fun restoreBrewing(
+        lockedRecipe: Recipe,
+        source: HeatSource,
+        materials: List<Material>,
+        harvested: Int,
+        elapsedNanos: Long
+    ) {
+        ingredients.clear()
+        ingredients.addAll(materials)
+        bottlesHarvested = harvested
+        recipe = lockedRecipe
+        heatSource = source
+        lockedAtNanos = System.nanoTime() - elapsedNanos
+        state = BrewState.BREWING
+    }
 }

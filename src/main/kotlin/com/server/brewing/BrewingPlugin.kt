@@ -7,14 +7,21 @@ import com.server.brewing.config.PotionEffectSpec
 import com.server.brewing.config.Recipe
 import com.server.brewing.config.RecipeRegistry
 import com.server.brewing.engine.BeverageFactory
+import com.server.brewing.engine.BrewStation
+import com.server.brewing.engine.HeatSource
 import com.server.brewing.listener.CauldronInteractListener
 import com.server.brewing.listener.CauldronProtectionListener
 import com.server.brewing.state.ActiveCauldronRegistry
 import com.server.brewing.state.BrewContext
+import com.server.brewing.state.BrewState
+import com.server.brewing.state.PackedBlockPos
+import com.server.brewing.state.SessionPersistence
 import com.server.brewing.task.CauldronVisualTask
 import java.io.File
+import java.util.UUID
 import java.util.logging.Level
 import org.bukkit.Bukkit
+import org.bukkit.Material
 import org.bukkit.World
 import org.bukkit.block.Block
 import org.bukkit.command.PluginCommand
@@ -31,6 +38,7 @@ class BrewingPlugin : JavaPlugin() {
     private var recipes: RecipeRegistry? = null
     private var sessions: ActiveCauldronRegistry? = null
     private var beverages: BeverageFactory? = null
+    private var persistence: SessionPersistence? = null
 
     override fun onEnable() {
         saveDefaultConfig()
@@ -45,6 +53,8 @@ class BrewingPlugin : JavaPlugin() {
 
         sessions = ActiveCauldronRegistry(pluginConfig!!.maxActiveCauldronsPerChunk)
         beverages = BeverageFactory(loadedMessages)
+        persistence = SessionPersistence(dataFolder)
+        restoreSessions()
 
         server.pluginManager.registerEvents(CauldronInteractListener(this), this)
         server.pluginManager.registerEvents(CauldronProtectionListener(this), this)
@@ -62,7 +72,75 @@ class BrewingPlugin : JavaPlugin() {
     }
 
     override fun onDisable() {
+        val registry = sessions
+        val store = persistence
+        if (registry != null && store != null) {
+            if (!store.save(registry.all())) {
+                logger.warning("Could not write active brewing sessions to ${store.file().name}.")
+            }
+        }
         sessions?.clear()
+    }
+
+    /**
+     * Restores the sessions that were active when the server was last stopped.
+     */
+    private fun restoreSessions() {
+        val registry = sessions ?: return
+        val store = persistence ?: return
+        var restored = 0
+        for (record in store.load()) {
+            val context = restoreContext(record) ?: continue
+            registry.register(context)
+            restored++
+        }
+        if (restored > 0) {
+            logger.info("Restored $restored active brewing session(s).")
+        }
+    }
+
+    /**
+     * Rebuilds one persisted session, or returns null when it can no longer be resumed.
+     */
+    private fun restoreContext(record: SessionPersistence.PersistedSession): BrewContext? {
+        val worldId = record.world?.let { text ->
+            try {
+                UUID.fromString(text)
+            } catch (e: IllegalArgumentException) {
+                null
+            }
+        } ?: return null
+        val x = record.x ?: return null
+        val y = record.y ?: return null
+        val z = record.z ?: return null
+        val sessionState = record.state ?: return null
+        val world = Bukkit.getWorld(worldId) ?: return null
+        val ingredients = record.ingredients.orEmpty().mapNotNull { name -> Material.matchMaterial(name) }
+        val harvested = record.bottlesHarvested ?: 0
+        if (world.isChunkLoaded(x shr 4, z shr 4) && !isRestorableBlock(world, x, y, z)) {
+            return null
+        }
+        val context = BrewContext(worldId, PackedBlockPos.of(x, y, z))
+        if (sessionState == BrewState.BREWING.name) {
+            val recipe = recipes!!.byId(record.recipeId) ?: return null
+            val heatName = record.heatSource ?: return null
+            val heat = HeatSource.entries.firstOrNull { it.name == heatName } ?: return null
+            context.restoreBrewing(recipe, heat, ingredients, harvested, record.elapsedNanos ?: 0L)
+            return context
+        }
+        if (sessionState == BrewState.INFUSING.name) {
+            context.restoreInfusion(ingredients, harvested)
+            return context
+        }
+        return null
+    }
+
+    /**
+     * True when the cauldron still stands and still has a heat source.
+     */
+    private fun isRestorableBlock(world: World, x: Int, y: Int, z: Int): Boolean {
+        val block: Block = world.getBlockAt(x, y, z)
+        return BrewStation.isWaterCauldron(block) && BrewStation.heatSourceOf(block) != null
     }
 
     /**
@@ -144,12 +222,15 @@ class BrewingPlugin : JavaPlugin() {
      * must persist until the chunk reloads.
      */
     fun blockOf(context: BrewContext): Block? {
-        val key = context.key
-        val world: World? = Bukkit.getWorld(key.world)
-        if (world == null || !world.isChunkLoaded(key.chunkX().toInt(), key.chunkZ().toInt())) {
+        val world: World? = Bukkit.getWorld(context.world)
+        if (world == null) {
             return null
         }
-        return world.getBlockAt(key.x, key.y, key.z)
+        val position = context.position
+        if (!world.isChunkLoaded(position.x() shr 4, position.z() shr 4)) {
+            return null
+        }
+        return world.getBlockAt(position.x(), position.y(), position.z())
     }
 
     fun pluginConfig(): PluginConfig = pluginConfig!!

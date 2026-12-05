@@ -15,24 +15,44 @@ class ExtractionEngineTest {
     }
 
     @Test
+    fun tierBelowTheSteepThresholdIsRaw() {
+        assertEquals(QualityTier.RAW, ExtractionEngine.tier(29.9, 60, 15.0, false, 0.5))
+    }
+
+    @Test
+    fun tierAtTheSteepThresholdIsWeak() {
+        assertEquals(QualityTier.WEAK, ExtractionEngine.tier(30.0, 60, 15.0, false, 0.5))
+    }
+
+    @Test
     fun tierBeforeIdealIsWeak() {
-        assertEquals(QualityTier.WEAK, ExtractionEngine.tier(59.9, 60, 15, false))
+        assertEquals(QualityTier.WEAK, ExtractionEngine.tier(59.9, 60, 15.0, false, 0.5))
     }
 
     @Test
     fun tierInsideWindowIsArtisan() {
-        assertEquals(QualityTier.ARTISAN, ExtractionEngine.tier(60.0, 60, 15, false))
-        assertEquals(QualityTier.ARTISAN, ExtractionEngine.tier(75.0, 60, 15, false))
+        assertEquals(QualityTier.ARTISAN, ExtractionEngine.tier(60.0, 60, 15.0, false, 0.5))
+        assertEquals(QualityTier.ARTISAN, ExtractionEngine.tier(75.0, 60, 15.0, false, 0.5))
     }
 
     @Test
     fun tierAfterWindowIsBurnt() {
-        assertEquals(QualityTier.BURNT, ExtractionEngine.tier(75.1, 60, 15, false))
+        assertEquals(QualityTier.BURNT, ExtractionEngine.tier(75.1, 60, 15.0, false, 0.5))
     }
 
     @Test
     fun ruinedSessionIsAlwaysBurnt() {
-        assertEquals(QualityTier.BURNT, ExtractionEngine.tier(10.0, 60, 15, true))
+        assertEquals(QualityTier.BURNT, ExtractionEngine.tier(10.0, 60, 15.0, true, 0.5))
+    }
+
+    @Test
+    fun widenedWindowKeepsALateBrewInsideTheWindow() {
+        assertEquals(QualityTier.ARTISAN, ExtractionEngine.tier(78.0, 60, 15.0 * 1.25, false, 0.5))
+    }
+
+    @Test
+    fun narrowedWindowTurnsTheSameBrewIntoBurnt() {
+        assertEquals(QualityTier.BURNT, ExtractionEngine.tier(78.0, 60, 15.0 * 0.75, false, 0.5))
     }
 
     @Test

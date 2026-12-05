@@ -19,6 +19,16 @@ class PluginConfigTest {
         assertEquals(1.0, config.multiplier(HeatSource.CAMPFIRE), 0.0001)
         assertEquals(0.75, config.multiplier(HeatSource.SOUL_CAMPFIRE), 0.0001)
         assertEquals(1.4, config.multiplier(HeatSource.MAGMA_BLOCK), 0.0001)
+        assertEquals(1.0, config.windowMultiplier(HeatSource.CAMPFIRE), 0.0001)
+        assertEquals(1.25, config.windowMultiplier(HeatSource.SOUL_CAMPFIRE), 0.0001)
+        assertEquals(0.75, config.windowMultiplier(HeatSource.MAGMA_BLOCK), 0.0001)
+        assertEquals(PluginConfig.DEFAULT_MIN_STEEP_RATIO, config.minSteepRatio, 0.0001)
+        assertEquals(PluginConfig.DEFAULT_HIGH_PRECISION_THRESHOLD, config.highPrecisionThreshold)
+        assertEquals(
+            PluginConfig.DEFAULT_HIGH_PRECISION_DURATION_MULTIPLIER,
+            config.highPrecisionDurationMultiplier,
+            0.0001
+        )
     }
 
     @Test
@@ -29,10 +39,17 @@ class PluginConfigTest {
             visual-task-interval-ticks: 20
             max-active-cauldrons-per-chunk: 4
             visual-radius-blocks: 12
+            min-steep-ratio: 0.8
+            high-precision-threshold: 90
+            high-precision-duration-multiplier: 2.0
             heat-multipliers:
               CAMPFIRE: 1.5
               SOUL_CAMPFIRE: 0.5
               MAGMA_BLOCK: 2.0
+            heat-window-multipliers:
+              CAMPFIRE: 2.0
+              SOUL_CAMPFIRE: 0.5
+              MAGMA_BLOCK: 1.5
             """.trimIndent()
         )
 
@@ -44,5 +61,11 @@ class PluginConfigTest {
         assertEquals(1.5, config.multiplier(HeatSource.CAMPFIRE), 0.0001)
         assertEquals(0.5, config.multiplier(HeatSource.SOUL_CAMPFIRE), 0.0001)
         assertEquals(2.0, config.multiplier(HeatSource.MAGMA_BLOCK), 0.0001)
+        assertEquals(2.0, config.windowMultiplier(HeatSource.CAMPFIRE), 0.0001)
+        assertEquals(0.5, config.windowMultiplier(HeatSource.SOUL_CAMPFIRE), 0.0001)
+        assertEquals(1.5, config.windowMultiplier(HeatSource.MAGMA_BLOCK), 0.0001)
+        assertEquals(0.8, config.minSteepRatio, 0.0001)
+        assertEquals(90, config.highPrecisionThreshold)
+        assertEquals(2.0, config.highPrecisionDurationMultiplier, 0.0001)
     }
 }

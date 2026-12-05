@@ -2,7 +2,7 @@ package com.server.brewing.listener
 
 import com.server.brewing.BrewingPlugin
 import com.server.brewing.engine.BrewStation
-import com.server.brewing.state.BlockKey
+import com.server.brewing.state.PackedBlockPos
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder
 import org.bukkit.Particle
 import org.bukkit.Sound
@@ -25,19 +25,18 @@ class CauldronProtectionListener(private val plugin: BrewingPlugin) : Listener {
     @EventHandler
     fun onBlockBreak(event: BlockBreakEvent) {
         val broken = event.block
-        val key = BlockKey.of(broken)
+        val position = PackedBlockPos.of(broken)
 
-        if (plugin.sessions().at(key) != null) {
+        if (plugin.sessions().at(broken.world.uid, position) != null) {
             cancelSession(broken)
             return
         }
 
         for (context in plugin.sessions().all()) {
-            val cauldron = context.key
-            if (cauldron.world == key.world
-                && cauldron.x == key.x
-                && cauldron.y == key.y + 1
-                && cauldron.z == key.z
+            if (context.world == broken.world.uid
+                && context.position.x() == position.x()
+                && context.position.y() == position.y() + 1
+                && context.position.z() == position.z()
             ) {
                 val block = plugin.blockOf(context)
                 if (block != null) {
@@ -58,11 +57,11 @@ class CauldronProtectionListener(private val plugin: BrewingPlugin) : Listener {
         if (BrewStation.waterLevel(event.newState.blockData) < 1) {
             return
         }
-        plugin.messages().send(player, "station-active", Placeholder.unparsed("heat", heat.name))
+        plugin.messages().actionBar(player, "station-active", Placeholder.unparsed("heat", heat.name))
     }
 
     private fun cancelSession(block: Block) {
-        plugin.sessions().remove(BlockKey.of(block))
+        plugin.sessions().remove(block.world.uid, PackedBlockPos.of(block))
         block.world.spawnParticle(
             Particle.SMOKE,
             block.location.add(0.5, 1.0, 0.5),

@@ -24,7 +24,8 @@ class BrewContextTest {
         null
     )
 
-    private fun context(): BrewContext = BrewContext(BlockKey(UUID.randomUUID(), 0, 64, 0))
+    private fun context(): BrewContext =
+        BrewContext(UUID.randomUUID(), PackedBlockPos.of(0, 64, 0))
 
     @Test
     fun newSessionIsInfusingAndTimerHasNotStarted() {
@@ -62,5 +63,47 @@ class BrewContextTest {
         context.harvest()
 
         assertEquals(BrewState.HARVESTED, context.state())
+    }
+
+    @Test
+    fun batchIndexCountsTheHarvestedBottles() {
+        val context = context()
+
+        assertEquals(0, context.bottlesHarvested())
+        assertEquals(1, context.nextBatchIndex())
+
+        context.recordHarvest()
+
+        assertEquals(1, context.bottlesHarvested())
+        assertEquals(2, context.nextBatchIndex())
+    }
+
+    @Test
+    fun restoredSessionContinuesFromTheStoredElapsedTime() {
+        val context = context()
+        val elapsed = 30_000_000_000L
+
+        context.restoreBrewing(
+            recipe(),
+            HeatSource.CAMPFIRE,
+            listOf(Material.HONEY_BOTTLE),
+            1,
+            elapsed
+        )
+
+        assertEquals(BrewState.BREWING, context.state())
+        assertEquals(1, context.bottlesHarvested())
+        assertTrue(context.elapsedNanos() >= elapsed)
+    }
+
+    @Test
+    fun restoredInfusionKeepsTheCollectedIngredients() {
+        val context = context()
+
+        context.restoreInfusion(listOf(Material.HONEY_BOTTLE), 0)
+
+        assertEquals(BrewState.INFUSING, context.state())
+        assertEquals(listOf(Material.HONEY_BOTTLE), context.ingredients())
+        assertEquals(0L, context.elapsedNanos())
     }
 }

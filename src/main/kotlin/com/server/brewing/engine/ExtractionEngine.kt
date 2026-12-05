@@ -25,22 +25,35 @@ object ExtractionEngine {
     /**
      * Quality tier based on effective extraction time relative to the ripening window.
      *
-     * The ripening window spans from the ideal second to `ideal + window`. Time before
-     * the ideal second means not ripe, time within the window means ripe, time past the
-     * window means burnt.
+     * The ripening window spans from the ideal second to `ideal + window`. Time below
+     * `ideal * minSteepRatio` is not steep enough to harvest at all and is assessed as
+     * `RAW`. Time from the threshold up to the ideal second means not ripe, time within
+     * the window means ripe, and time past the window means burnt.
+     *
+     * @param windowSeconds  effective ripening window, already scaled by the heat window multiplier
+     * @param minSteepRatio  share of the ideal time that has to pass before a harvest is allowed
      */
     @JvmStatic
-    fun tier(effectiveSeconds: Double, idealSeconds: Int, windowSeconds: Int, ruined: Boolean): QualityTier {
+    fun tier(
+        effectiveSeconds: Double,
+        idealSeconds: Int,
+        windowSeconds: Double,
+        ruined: Boolean,
+        minSteepRatio: Double
+    ): QualityTier {
         if (ruined) {
             return QualityTier.BURNT
         }
-        if (effectiveSeconds < idealSeconds) {
-            return QualityTier.WEAK
+        if (effectiveSeconds > idealSeconds + windowSeconds) {
+            return QualityTier.BURNT
         }
-        if (effectiveSeconds <= idealSeconds + windowSeconds) {
+        if (effectiveSeconds >= idealSeconds) {
             return QualityTier.ARTISAN
         }
-        return QualityTier.BURNT
+        if (effectiveSeconds >= idealSeconds * minSteepRatio) {
+            return QualityTier.WEAK
+        }
+        return QualityTier.RAW
     }
 
     /**

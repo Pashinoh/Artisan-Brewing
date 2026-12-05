@@ -13,6 +13,9 @@ recipes:
       - type: REGENERATION
         duration_seconds: 60
         amplifier: 0
+      - type: RESISTANCE
+        duration_seconds: 60
+        amplifier: 0
   - id: ember_tonic
     display_name: "<red>Ember Tonic"
     ingredients:
@@ -25,6 +28,9 @@ recipes:
       - "<gray>Hot, fiery, and it bites."
     effects:
       - type: FIRE_RESISTANCE
+        duration_seconds: 120
+        amplifier: 0
+      - type: STRENGTH
         duration_seconds: 120
         amplifier: 0
   - id: moon_blossom_drink
@@ -40,5 +46,8 @@ recipes:
       - "<gray>Night-blooming flowers that whisper softly."
     effects:
       - type: NIGHT_VISION
+        duration_seconds: 180
+        amplifier: 0
+      - type: WATER_BREATHING
         duration_seconds: 180
         amplifier: 0

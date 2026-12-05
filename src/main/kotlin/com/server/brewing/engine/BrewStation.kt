@@ -27,7 +27,8 @@ object BrewStation {
     fun waterLevel(block: Block): Int = waterLevel(block.blockData)
 
     /**
-     * Water level from block data. Level 1 means full; 2 and 3 mean decreasing.
+     * Water level from block data. Level 3 is full and level 1 is the minimum
+     * level that still counts as a brewing station.
      */
     @JvmStatic
     fun waterLevel(data: BlockData): Int = (data as? Levelled)?.level ?: 0

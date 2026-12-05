@@ -34,24 +34,31 @@ class BeverageFactory(messages: MessageConfig) {
     /**
      * Creates a drink item for a harvest result.
      *
-     * @param recipe      locked recipe
-     * @param tier        harvest quality tier
-     * @param score       score 0-100 closeness-to-ideal
-     * @param brewer      player harvesting
-     * @param heat        heat source used
+     * @param recipe            locked recipe
+     * @param tier              harvest quality tier
+     * @param score             score 0-100 closeness-to-ideal
+     * @param brewer            player harvesting
+     * @param heat              heat source used
+     * @param batchIndex        1-based index of this bottle within its batch
+     * @param highPrecision     true when the brew reached the high precision threshold
+     * @param durationMultiplier duration multiplier applied to every effect
      */
     fun create(
         recipe: Recipe,
         tier: QualityTier,
         score: Int,
         brewer: Player,
-        heat: HeatSource
+        heat: HeatSource,
+        batchIndex: Int,
+        highPrecision: Boolean,
+        durationMultiplier: Double
     ): ItemStack {
         val item = ItemStack(Material.POTION)
         val meta = item.itemMeta as PotionMeta
         meta.setBasePotionType(PotionType.WATER)
         meta.setColor(colorFor(recipe, tier))
-        meta.displayName(messages.render(recipe.displayName))
+        val name = messages.render(recipe.displayName)
+        meta.displayName(if (highPrecision) messages.get("name.precision-prefix").append(name) else name)
 
         val lore = mutableListOf<Component>()
         for (line in recipe.lore) {
@@ -62,16 +69,21 @@ class BeverageFactory(messages: MessageConfig) {
         if (tier == QualityTier.ARTISAN) {
             lore.add(messages.get("lore.brewer", Placeholder.unparsed("brewer", brewer.name)))
         }
+        if (highPrecision) {
+            lore.add(messages.get("lore.precision"))
+        }
         lore.add(messages.get("lore.heat", Placeholder.unparsed("heat", heat.name)))
         meta.lore(lore)
         meta.setEnchantmentGlintOverride(tier == QualityTier.ARTISAN)
         applyVisualOverrides(meta, recipe)
-        applyEffects(meta, recipe, tier)
+        applyEffects(meta, recipe, tier, durationMultiplier)
+
+        val ext = extensionEntries(batchIndex, highPrecision, durationMultiplier)
 
         meta.persistentDataContainer.set(
             payloadKey,
             PersistentDataType.STRING,
-            payloadJson(recipe, tier, score, brewer, heat)
+            payloadJson(recipe, tier, score, brewer, heat, ext)
         )
         item.itemMeta = meta
         return item
@@ -81,7 +93,7 @@ class BeverageFactory(messages: MessageConfig) {
      * BURNT item for a ruined session before recipe locked, so no recipe
      * can be used as reference.
      */
-    fun createRuined(brewer: Player): ItemStack {
+    fun createRuined(brewer: Player, batchIndex: Int): ItemStack {
         val item = ItemStack(Material.POTION)
         val meta = item.itemMeta as PotionMeta
         meta.setBasePotionType(PotionType.WATER)
@@ -108,7 +120,7 @@ class BeverageFactory(messages: MessageConfig) {
                 brewer.name,
                 Instant.now().epochSecond,
                 "UNKNOWN",
-                emptyMap()
+                extensionEntries(batchIndex, false, 1.0)
             ).toJson()
         )
         item.itemMeta = meta
@@ -120,7 +132,8 @@ class BeverageFactory(messages: MessageConfig) {
         tier: QualityTier,
         score: Int,
         brewer: Player,
-        heat: HeatSource
+        heat: HeatSource,
+        ext: Map<String, Any>
     ): String = BrewPayload(
         BrewPayload.CURRENT_VERSION,
         recipe.id,
@@ -130,13 +143,14 @@ class BeverageFactory(messages: MessageConfig) {
         brewer.name,
         Instant.now().epochSecond,
         heat.name,
-        emptyMap()
+        ext
     ).toJson()
 
     /** Liquid color per tier, separated so it can be tested without a server. */
     internal fun colorFor(recipe: Recipe, tier: QualityTier): Color = when (tier) {
         QualityTier.ARTISAN -> recipe.color
         QualityTier.WEAK -> blend(recipe.color, WEAK_MIX, 0.5)
+        QualityTier.RAW -> blend(recipe.color, WEAK_MIX, 0.5)
         QualityTier.BURNT -> BURNT_COLOR
     }
 
@@ -166,8 +180,11 @@ class BeverageFactory(messages: MessageConfig) {
             meta.setCustomModelDataComponent(component)
         }
     }
+
     /**
      * Apply potion effects according to tier. Tier `BURNT` uses nausea for 3 seconds.
+     * Tier `WEAK` carries only the first recipe effect at half duration, while tier
+     * `ARTISAN` carries every recipe effect at full or multiplied duration.
      */
     companion object {
         /** PDC key for the brewing payload. */
@@ -175,19 +192,72 @@ class BeverageFactory(messages: MessageConfig) {
 
         private val BURNT_COLOR = Color.fromRGB(74, 59, 44)
         private val WEAK_MIX = Color.fromRGB(255, 255, 255)
+        private const val NAUSEA_TICKS = 60
+
+        /**
+         * One effect that a tier applies, with its duration already scaled to ticks.
+         */
+        data class EffectPlan(val type: String, val durationTicks: Int, val amplifier: Int)
+
+        /**
+         * Effects a tier applies, with the duration of each already scaled.
+         *
+         * `WEAK` carries only the first recipe effect at half duration, `ARTISAN`
+         * carries every recipe effect at the given multiplier, and `BURNT` and `RAW`
+         * carry nausea only.
+         */
+        @JvmStatic
+        fun effectPlan(
+            recipe: Recipe,
+            tier: QualityTier,
+            durationMultiplier: Double
+        ): List<EffectPlan> {
+            if (tier == QualityTier.BURNT || tier == QualityTier.RAW) {
+                return listOf(EffectPlan("NAUSEA", NAUSEA_TICKS, 0))
+            }
+            val factor = when (tier) {
+                QualityTier.WEAK -> 0.5
+                QualityTier.ARTISAN -> durationMultiplier
+                QualityTier.RAW, QualityTier.BURNT -> 1.0
+            }
+            val specs = if (tier == QualityTier.WEAK) recipe.effects.take(1) else recipe.effects
+            return specs.map { spec ->
+                EffectPlan(
+                    spec.type,
+                    maxOf(1, (spec.durationSeconds * 20 * factor).roundToInt()),
+                    spec.amplifier
+                )
+            }
+        }
+
+        /**
+         * Extension entries recorded on the payload of a harvested bottle.
+         */
+        @JvmStatic
+        fun extensionEntries(
+            batchIndex: Int,
+            highPrecision: Boolean,
+            durationMultiplier: Double
+        ): Map<String, Any> {
+            val ext = mutableMapOf<String, Any>()
+            ext["batch_index"] = batchIndex
+            if (highPrecision) {
+                ext["potency_bonus"] = durationMultiplier
+            }
+            return ext
+        }
 
         @JvmStatic
-        fun applyEffects(meta: PotionMeta, recipe: Recipe, tier: QualityTier) {
-            if (tier == QualityTier.BURNT) {
-                meta.addCustomEffect(PotionEffect(PotionEffectType.NAUSEA, 60, 0, true, false, false), true)
-                return
-            }
-            val factor = if (tier == QualityTier.WEAK) 0.5 else 1.0
-            for (spec in recipe.effects) {
-                val type = PotionEffectSpec.resolveType(spec.type) ?: continue
-                val duration = (spec.durationSeconds * 20 * factor).roundToInt()
+        fun applyEffects(
+            meta: PotionMeta,
+            recipe: Recipe,
+            tier: QualityTier,
+            durationMultiplier: Double
+        ) {
+            for (plan in effectPlan(recipe, tier, durationMultiplier)) {
+                val type = PotionEffectSpec.resolveType(plan.type) ?: continue
                 meta.addCustomEffect(
-                    PotionEffect(type, maxOf(1, duration), spec.amplifier, true, false, false),
+                    PotionEffect(type, maxOf(1, plan.durationTicks), plan.amplifier, true, false, false),
                     true
                 )
             }

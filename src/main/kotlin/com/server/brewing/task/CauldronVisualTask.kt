@@ -4,10 +4,13 @@ import com.server.brewing.BrewingPlugin
 import com.server.brewing.config.Recipe
 import com.server.brewing.engine.BrewStation
 import com.server.brewing.engine.ExtractionEngine
+import com.server.brewing.engine.HeatSource
 import com.server.brewing.engine.QualityTier
-import com.server.brewing.state.BlockKey
 import com.server.brewing.state.BrewContext
 import com.server.brewing.state.BrewState
+import com.server.brewing.state.PackedBlockPos
+import java.util.Locale
+import java.util.UUID
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder
 import org.bukkit.Location
 import org.bukkit.Particle
@@ -18,22 +21,29 @@ import org.bukkit.entity.Player
 /**
  * Repeating task for visual indicators, action bar status, and session consistency sweep.
  *
- * Particles and sounds are only sent to players within the configured radius.
+ * Particles and sounds are only sent to players within the configured radius. The status
+ * line is only sent to players whose crosshair targets that cauldron.
  */
 class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
 
     override fun run() {
-        for (context in plugin.sessions().all()) {
+        val sessions = plugin.sessions().all()
+        if (sessions.isEmpty()) {
+            return
+        }
+        val targeted = targetedViewers()
+        for (context in sessions) {
             val cauldron = plugin.blockOf(context) ?: continue
             val heat = BrewStation.heatSourceOf(cauldron)
             if (!BrewStation.isWaterCauldron(cauldron) || heat == null) {
                 cancelSession(cauldron)
                 continue
             }
+            val watchers = targeted[cauldron.world.uid]?.get(PackedBlockPos.of(cauldron)).orEmpty()
             when (context.state()) {
-                BrewState.INFUSING -> showInfusing(cauldron, context)
-                BrewState.BREWING -> showBrewing(cauldron, context, heat)
-                BrewState.RUINED -> showRuined(cauldron)
+                BrewState.INFUSING -> showInfusing(cauldron, context, watchers)
+                BrewState.BREWING -> showBrewing(cauldron, context, heat, watchers)
+                BrewState.RUINED -> showRuined(cauldron, watchers)
                 BrewState.HARVESTED -> {
                     // HARVESTED has already been removed from the registry.
                 }
@@ -41,15 +51,34 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
         }
     }
 
-    private fun showInfusing(cauldron: Block, context: BrewContext) {
-        val candidates = plugin.recipes().candidatesFor(context.ingredients())
+    /**
+     * Players grouped by the cauldron they are looking at, per world.
+     */
+    private fun targetedViewers(): Map<UUID, Map<PackedBlockPos, List<Player>>> {
+        val result = HashMap<UUID, Map<PackedBlockPos, List<Player>>>()
+        for (world in plugin.server.worlds) {
+            val perWorld = HashMap<PackedBlockPos, MutableList<Player>>()
+            for (player in world.players) {
+                val target = player.getTargetBlockExact(INTERACTION_RANGE) ?: continue
+                perWorld.getOrPut(PackedBlockPos.of(target)) { mutableListOf() }.add(player)
+            }
+            if (perWorld.isNotEmpty()) {
+                result[world.uid] = perWorld
+            }
+        }
+        return result
+    }
+
+    private fun showInfusing(cauldron: Block, context: BrewContext, watchers: List<Player>) {
+        val collected = context.ingredients()
+        val candidates = plugin.recipes().candidatesFor(collected)
         var remaining = "?"
         if (candidates.size == 1) {
             val recipe: Recipe = candidates[0]
-            val nextIndex = context.ingredients().size
+            val nextIndex = collected.size
             remaining = recipe.ingredients.subList(nextIndex, nextIndex + 1).joinToString(", ") { it.name }
         }
-        for (viewer in viewers(cauldron)) {
+        for (viewer in watchers) {
             plugin.messages().actionBar(
                 viewer,
                 "status.infusing",
@@ -58,28 +87,37 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
         }
     }
 
-    private fun showBrewing(cauldron: Block, context: BrewContext, heat: com.server.brewing.engine.HeatSource) {
+    private fun showBrewing(
+        cauldron: Block,
+        context: BrewContext,
+        heat: HeatSource,
+        watchers: List<Player>
+    ) {
         val recipe = context.recipe() ?: return
+        val config = plugin.pluginConfig()
         val effective = ExtractionEngine.effectiveElapsedSeconds(
             context.elapsedNanos(),
-            plugin.pluginConfig().multiplier(heat)
+            config.multiplier(heat)
         )
+        val window = recipe.windowTimeSeconds * config.windowMultiplier(heat)
         val tier = ExtractionEngine.tier(
             effective,
             recipe.idealTimeSeconds,
-            recipe.windowTimeSeconds,
-            false
+            window,
+            false,
+            config.minSteepRatio
         )
-        val remaining = maxOf(0.0, recipe.idealTimeSeconds + recipe.windowTimeSeconds - effective)
+        val remaining = maxOf(0.0, recipe.idealTimeSeconds + window - effective)
+        val nearby = viewers(cauldron)
 
         if (tier == QualityTier.ARTISAN) {
             if (!context.peakAnnounced()) {
                 context.markPeakAnnounced()
-                for (viewer in viewers(cauldron)) {
+                for (viewer in nearby) {
                     viewer.playSound(cauldron.location, Sound.BLOCK_NOTE_BLOCK_CHIME, 1.0f, 1.2f)
                 }
             }
-            for (viewer in viewers(cauldron)) {
+            for (viewer in nearby) {
                 viewer.spawnParticle(
                     Particle.HAPPY_VILLAGER,
                     cauldron.location.add(0.5, 1.0, 0.5),
@@ -89,8 +127,8 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
                     0.3
                 )
             }
-        } else if (tier == QualityTier.WEAK) {
-            for (viewer in viewers(cauldron)) {
+        } else if (tier == QualityTier.WEAK || tier == QualityTier.RAW) {
+            for (viewer in nearby) {
                 viewer.spawnParticle(
                     Particle.CLOUD,
                     cauldron.location.add(0.5, 1.0, 0.5),
@@ -101,7 +139,7 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
                 )
             }
         } else {
-            for (viewer in viewers(cauldron)) {
+            for (viewer in nearby) {
                 viewer.spawnParticle(
                     Particle.SMOKE,
                     cauldron.location.add(0.5, 1.0, 0.5),
@@ -113,17 +151,28 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
             }
         }
 
-        for (viewer in viewers(cauldron)) {
+        if (tier == QualityTier.RAW) {
+            val steepRemaining = maxOf(0.0, recipe.idealTimeSeconds * config.minSteepRatio - effective)
+            for (viewer in watchers) {
+                plugin.messages().actionBar(
+                    viewer,
+                    "status.steeping",
+                    Placeholder.unparsed("remaining", String.format(Locale.ROOT, "%.0f", steepRemaining))
+                )
+            }
+            return
+        }
+        for (viewer in watchers) {
             plugin.messages().actionBar(
                 viewer,
                 "status.brewing",
                 Placeholder.unparsed("tier", tier.name),
-                Placeholder.unparsed("remaining", String.format("%.0f", remaining))
+                Placeholder.unparsed("remaining", String.format(Locale.ROOT, "%.0f", remaining))
             )
         }
     }
 
-    private fun showRuined(cauldron: Block) {
+    private fun showRuined(cauldron: Block, watchers: List<Player>) {
         for (viewer in viewers(cauldron)) {
             viewer.spawnParticle(
                 Particle.SMOKE,
@@ -134,13 +183,13 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
                 0.3
             )
         }
-        for (viewer in viewers(cauldron)) {
+        for (viewer in watchers) {
             plugin.messages().actionBar(viewer, "status.ruined")
         }
     }
 
     private fun cancelSession(cauldron: Block) {
-        plugin.sessions().remove(BlockKey.of(cauldron))
+        plugin.sessions().remove(cauldron.world.uid, PackedBlockPos.of(cauldron))
         cauldron.world.spawnParticle(
             Particle.SMOKE,
             cauldron.location.add(0.5, 1.0, 0.5),
@@ -156,5 +205,10 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
         val center: Location = cauldron.location.add(0.5, 0.5, 0.5)
         val radius = plugin.pluginConfig().visualRadiusBlocks.toDouble()
         return cauldron.world.getNearbyEntitiesByType(Player::class.java, center, radius).toList()
+    }
+
+    companion object {
+        /** Distance in blocks a player has to look at the cauldron to get its status line. */
+        const val INTERACTION_RANGE = 5
     }
 }
