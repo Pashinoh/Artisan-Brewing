@@ -19,17 +19,17 @@ class BrewCommand(private val plugin: BrewingPlugin) : CommandExecutor, TabCompl
         args: Array<out String>
     ): Boolean {
         if (args.isEmpty() || !args[0].equals("reload", ignoreCase = true)) {
-            plugin.messages().send(sender, "system.usage")
+            plugin.messages().send(sender, "command.usage")
             return true
         }
         if (!sender.hasPermission(PERMISSION)) {
-            plugin.messages().send(sender, "system.no-permission")
+            plugin.messages().send(sender, "command.no-permission")
             return true
         }
         val clean = plugin.reload()
         plugin.messages().send(
             sender,
-            if (clean) "system.reload-ok" else "system.reload-failed",
+            if (clean) "command.reload-ok" else "command.reload-fail",
             Placeholder.unparsed("count", plugin.recipes().all().size.toString())
         )
         return true

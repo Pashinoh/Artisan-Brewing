@@ -3,6 +3,7 @@ package com.server.brewing.state
 import com.server.brewing.config.Recipe
 import com.server.brewing.config.RecipeRegistry
 import com.server.brewing.config.RecipeRegistry.Match
+import com.server.brewing.engine.BeverageFactory
 import com.server.brewing.engine.HeatSource
 import com.server.brewing.listener.CauldronInteractListener
 import java.util.UUID
@@ -187,7 +188,7 @@ class BrewContextTest {
     }
 
     @Test
-    fun ruinedSessionRejectsIngredientsAndPreservesState() {
+    fun ruinedSessionIsSpoiled() {
         val context = context()
         context.addIngredient(Material.HONEY_BOTTLE)
         context.lock(recipe(), HeatSource.CAMPFIRE)
@@ -196,35 +197,63 @@ class BrewContextTest {
         val ingredientsBefore = context.ingredients()
         val stateBefore = context.state()
 
-        assertTrue(context.rejectsIngredients(100.0, 15.0))
+        assertTrue(context.isSpoiled(70.0, 60, 15.0))
 
         assertEquals(ingredientsBefore, context.ingredients())
         assertEquals(stateBefore, context.state())
     }
 
     @Test
-    fun brewingSessionPastWindowRejectsIngredients() {
+    fun brewingSessionPastWindowIsSpoiled() {
         val context = context()
         context.addIngredient(Material.HONEY_BOTTLE)
         context.lock(recipe(), HeatSource.CAMPFIRE)
 
-        assertTrue(context.rejectsIngredients(100.0, 15.0))
+        assertTrue(context.isSpoiled(100.0, 60, 15.0))
     }
 
     @Test
-    fun brewingSessionInsideWindowAcceptsIngredients() {
+    fun brewingSessionInsideWindowIsNotSpoiled() {
         val context = context()
         context.addIngredient(Material.HONEY_BOTTLE)
         context.lock(recipe(), HeatSource.CAMPFIRE)
 
-        assertFalse(context.rejectsIngredients(70.0, 15.0))
+        assertFalse(context.isSpoiled(70.0, 60, 15.0))
     }
 
     @Test
-    fun infusingSessionAcceptsIngredients() {
+    fun infusingSessionIsNotSpoiled() {
         val context = context()
 
-        assertFalse(context.rejectsIngredients(50.0, 15.0))
+        assertFalse(context.isSpoiled(50.0, 60, 15.0))
+    }
+
+    @Test
+    fun batchIndexCountsUpOnAPartialCauldron() {
+        // Level 3 water cauldron yields indices 1, 2, 3
+        val context3 = BrewContext(UUID.randomUUID(), PackedBlockPos.of(0, 3, 0))
+        assertEquals(1, context3.nextBatchIndex())
+        val ext3a = BeverageFactory.extensionEntries(context3.nextBatchIndex(), false, 1.0)
+        assertEquals(1, ext3a["batch_index"])
+        context3.recordHarvest()
+        val ext3b = BeverageFactory.extensionEntries(context3.nextBatchIndex(), false, 1.0)
+        assertEquals(2, ext3b["batch_index"])
+        context3.recordHarvest()
+        val ext3c = BeverageFactory.extensionEntries(context3.nextBatchIndex(), false, 1.0)
+        assertEquals(3, ext3c["batch_index"])
+
+        // Level 2 water cauldron yields indices 1, 2
+        val context2 = BrewContext(UUID.randomUUID(), PackedBlockPos.of(0, 2, 0))
+        assertEquals(1, context2.nextBatchIndex())
+        val ext2a = BeverageFactory.extensionEntries(context2.nextBatchIndex(), false, 1.0)
+        assertEquals(1, ext2a["batch_index"])
+        context2.recordHarvest()
+        val ext2b = BeverageFactory.extensionEntries(context2.nextBatchIndex(), false, 1.0)
+        assertEquals(2, ext2b["batch_index"])
+
+        // Level 1 water cauldron yields index 1
+        val context1 = BrewContext(UUID.randomUUID(), PackedBlockPos.of(0, 1, 0))
+        assertEquals(1, context1.nextBatchIndex())
     }
 
     @Test

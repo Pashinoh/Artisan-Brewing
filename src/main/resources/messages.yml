@@ -1,36 +1,21 @@
 hud:
-  infusing: "<gray>The brew is steeping quietly."
-  steeping: "<gray>Steeping... <white><remaining>s <gray>until harvestable"
-  brewing: "<gray>Tier <white><tier> <gray>| <white><bar> <gray><remaining>s"
-  ruined: "<red>The brewing session is ruined."
+  infusing: "<gray>Infusing"
+  simmering: "<yellow>Simmering"
+  ready: "<gold><bold>Ready</bold></gold>"
+  ruined: "<dark_red>Ruined</dark_red>"
 
-action:
+feedback:
   too-early: "<red>The brew is not steeped enough yet. Wait <white><remaining>s<red>."
-  ingredient-rejected: "<red>Ingredient <white><ingredient> <red>does not start any recipe."
-  session-ruined: "<red>Wrong ingredient. The brewing session is ruined and cannot be restored."
-  harvest-rejected: "<red>The recipe is incomplete, harvest rejected."
-  harvest-done: "<green>The brewed beverage was created successfully."
-  no-session: "<red>There is no brewing session on this cauldron."
   refill-blocked: "<red>This cauldron is a brewing station. It cannot be refilled."
-  ruined-locked: "<red>This batch is gone. Empty the cauldron before adding more ingredients."
   batch-dumped: "<red>Batch dumped. Infused brew water cannot be taken back as clean water."
-
-inspect:
-  ready: "<green>The cauldron is warm and ready."
-  unheated: "<red>The heat source below the cauldron is not lit."
-  no-heat: "<red>There is no heat source below this cauldron."
-  stir-feedback: "<gray>The brew swirls <white><bar>"
-  ruined-clear-hint: "<red>The batch is ruined. Use an empty <white>BUCKET<red> to clear it."
-  aroma-candidates: "<gray><count> <gray>recipe paths still match the brew."
-  aroma-match: "<green>The off-hand ingredient resonates with the brew."
-  aroma-mismatch: "<red>The off-hand ingredient clashes with the brew."
-
-system:
+  ruined-locked: "<red>This batch is gone. Empty the cauldron before adding more ingredients."
   cauldron-limit: "<red>Active brewing cauldrons in this chunk already reached the limit of <white><limit>."
-  usage: "<gray>Use <white>/brew reload"
+
+command:
   no-permission: "<red>You do not have permission to use this command."
+  usage: "<gray>Use <white>/brew reload"
   reload-ok: "<green>Configuration reloaded, <white><count> <green>valid recipes."
-  reload-failed: "<red>Configuration reloaded with errors. Check the server console."
+  reload-fail: "<red>Configuration reloaded with errors. Check the server console."
 
 item:
   ruined-name: "<red>Scorched Remnant"

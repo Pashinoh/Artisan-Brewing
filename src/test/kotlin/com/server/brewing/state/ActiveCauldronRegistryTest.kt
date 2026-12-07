@@ -69,4 +69,61 @@ class ActiveCauldronRegistryTest {
         assertEquals(1, registry.countInChunk(world, position(8, 64, 8).chunk()))
         assertTrue(registry.hasCapacity(world, position(8, 64, 8).chunk()))
     }
+
+    @Test
+    fun idleCauldronIsRegisteredAndCleared() {
+        val registry = ActiveCauldronRegistry(16)
+        val pos = position(0, 64, 0)
+
+        registry.markIdle(world, pos)
+        assertTrue(registry.isIdle(world, pos))
+
+        registry.clearIdle(world, pos)
+        assertFalse(registry.isIdle(world, pos))
+        assertEquals(0, registry.idlePositions(world).size)
+    }
+
+    @Test
+    fun idleCauldronsAreCountedPerChunk() {
+        val registry = ActiveCauldronRegistry(4)
+        // Two idle cauldrons in chunk 0,0
+        registry.markIdle(world, position(0, 64, 0))
+        registry.markIdle(world, position(8, 64, 8))
+        // One active session in chunk 0,0
+        registry.register(BrewContext(world, position(4, 64, 4)))
+        // One idle cauldron in chunk 2,2
+        registry.markIdle(world, position(32, 64, 32))
+        val chunk00 = position(0, 64, 0).chunk()
+        val chunk22 = position(32, 64, 32).chunk()
+
+        assertEquals(2, registry.idleCountInChunk(world, chunk00))
+        assertEquals(1, registry.idleCountInChunk(world, chunk22))
+        // cauldronsInChunk adds active sessions + idle cauldrons
+        assertEquals(3, registry.cauldronsInChunk(world, chunk00))
+        assertEquals(1, registry.cauldronsInChunk(world, chunk22))
+    }
+
+    @Test
+    fun idleStationsAreKeptPerWorld() {
+        val registry = ActiveCauldronRegistry(16)
+        val pos = position(0, 64, 0)
+
+        registry.markIdle(world, pos)
+        assertTrue(registry.isIdle(world, pos))
+        assertFalse(registry.isIdle(otherWorld, pos))
+
+        registry.clearIdle(otherWorld, pos)
+        assertTrue(registry.isIdle(world, pos))
+    }
+
+    @Test
+    fun clearingAnUnknownIdleCauldronDoesNothing() {
+        val registry = ActiveCauldronRegistry(16)
+        val pos = position(0, 64, 0)
+
+        // Clear without marking shouldn't throw or change counts
+        registry.clearIdle(world, pos)
+        assertEquals(0, registry.idleCountInChunk(world, pos.chunk()))
+        assertEquals(0, registry.cauldronsInChunk(world, pos.chunk()))
+    }
 }

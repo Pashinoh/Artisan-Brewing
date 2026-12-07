@@ -42,6 +42,7 @@ class BeverageFactory(messages: MessageConfig) {
      * @param batchIndex        1-based index of this bottle within its batch
      * @param highPrecision     true when the brew reached the high precision threshold
      * @param durationMultiplier duration multiplier applied to every effect
+     * @param spoiled           true when the batch is ruined or burnt through its window
      */
     fun create(
         recipe: Recipe,
@@ -51,14 +52,16 @@ class BeverageFactory(messages: MessageConfig) {
         heat: HeatSource,
         batchIndex: Int,
         highPrecision: Boolean,
-        durationMultiplier: Double
+        durationMultiplier: Double,
+        spoiled: Boolean
     ): ItemStack {
+        val effectiveTier = tierFor(spoiled, tier)
         val item = ItemStack(Material.POTION)
         val meta = item.itemMeta as PotionMeta
         meta.setBasePotionType(PotionType.WATER)
-        meta.setColor(colorFor(recipe, tier))
+        meta.setColor(colorFor(recipe, effectiveTier))
         val name = messages.render(recipe.displayName)
-        val displayName = if (highPrecision) {
+        val displayName = if (effectiveTier == QualityTier.ARTISAN && highPrecision) {
             messages.get("item.precision-prefix").append(name)
         } else {
             name
@@ -69,19 +72,19 @@ class BeverageFactory(messages: MessageConfig) {
         for (line in recipe.lore) {
             lore.add(messages.render(line))
         }
-        lore.add(messages.get("item.lore.tier", Placeholder.unparsed("tier", tier.name)))
+        lore.add(messages.get("item.lore.tier", Placeholder.unparsed("tier", effectiveTier.name)))
         lore.add(messages.get("item.lore.score", Placeholder.unparsed("score", score.toString())))
-        if (tier == QualityTier.ARTISAN) {
+        if (effectiveTier == QualityTier.ARTISAN) {
             lore.add(messages.get("item.lore.brewer", Placeholder.unparsed("brewer", brewer.name)))
         }
-        if (highPrecision) {
+        if (effectiveTier == QualityTier.ARTISAN && highPrecision) {
             lore.add(messages.get("item.lore.precision"))
         }
         lore.add(messages.get("item.lore.heat", Placeholder.unparsed("heat", heat.name)))
         meta.lore(lore)
-        meta.setEnchantmentGlintOverride(tier == QualityTier.ARTISAN)
+        meta.setEnchantmentGlintOverride(effectiveTier == QualityTier.ARTISAN)
         applyVisualOverrides(meta, recipe)
-        applyEffects(meta, recipe, tier, durationMultiplier)
+        applyEffects(meta, recipe, effectiveTier, durationMultiplier)
 
         val ext = extensionEntries(batchIndex, highPrecision, durationMultiplier)
 
@@ -198,6 +201,16 @@ class BeverageFactory(messages: MessageConfig) {
         private val BURNT_COLOR = Color.fromRGB(74, 59, 44)
         private val WEAK_MIX = Color.fromRGB(255, 255, 255)
         private const val NAUSEA_TICKS = 60
+
+        /**
+         * Tier of a harvested bottle.
+         *
+         * A spoiled batch always yields the burnt potion, no matter which tier the
+         * extraction curve would have reported.
+         */
+        @JvmStatic
+        fun tierFor(spoiled: Boolean, tier: QualityTier): QualityTier =
+            if (spoiled) QualityTier.BURNT else tier
 
         /**
          * One effect that a tier applies, with its duration already scaled to ticks.

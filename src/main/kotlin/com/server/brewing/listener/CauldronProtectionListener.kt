@@ -2,19 +2,21 @@ package com.server.brewing.listener
 
 import com.server.brewing.BrewingPlugin
 import com.server.brewing.engine.BrewStation
+import com.server.brewing.engine.SensoryCues
 import com.server.brewing.state.PackedBlockPos
 import org.bukkit.Particle
 import org.bukkit.Sound
 import org.bukkit.block.Block
-import org.bukkit.entity.Player
+import org.bukkit.block.BlockFace
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.block.BlockBreakEvent
+import org.bukkit.event.block.BlockIgniteEvent
+import org.bukkit.event.block.BlockPlaceEvent
 import org.bukkit.event.block.CauldronLevelChangeEvent
-import org.bukkit.event.block.CauldronLevelChangeEvent.ChangeReason
 
 /**
- * Handles breaking the cauldron or heat source, plus feedback when cauldron is filled.
+ * Handles breaking the cauldron or heat source, plus the idle station bookkeeping.
  *
  * Chunks removed from server memory do not remove sessions; only cancellation, harvest,
  * and plugin disable remove registry entries.
@@ -28,37 +30,81 @@ class CauldronProtectionListener(private val plugin: BrewingPlugin) : Listener {
 
         if (plugin.sessions().at(broken.world.uid, position) != null) {
             cancelSession(broken)
-            return
-        }
-
-        for (context in plugin.sessions().all()) {
-            if (context.world == broken.world.uid
-                && context.position.x() == position.x()
-                && context.position.y() == position.y() + 1
-                && context.position.z() == position.z()
-            ) {
-                val block = plugin.blockOf(context)
-                if (block != null) {
-                    cancelSession(block)
+        } else {
+            for (context in plugin.sessions().all()) {
+                if (context.world == broken.world.uid
+                    && context.position.x() == position.x()
+                    && context.position.y() == position.y() + 1
+                    && context.position.z() == position.z()
+                ) {
+                    val block = plugin.blockOf(context)
+                    if (block != null) {
+                        cancelSession(block)
+                    }
                 }
             }
+        }
+
+        // The broken block and the cauldron above a broken heat source are gone.
+        plugin.sessions().clearIdle(broken.world.uid, position)
+        plugin.sessions().clearIdle(
+            broken.world.uid,
+            PackedBlockPos.of(broken.getRelative(BlockFace.UP))
+        )
+    }
+
+    @EventHandler
+    fun onBlockPlace(event: BlockPlaceEvent) {
+        val placed = event.block
+        if (BrewStation.heatSourceAt(placed) != null) {
+            // A heat source under a water cauldron wakes the station.
+            plugin.refreshIdleStation(placed.getRelative(BlockFace.UP))
+        }
+        if (BrewStation.isWaterCauldron(placed)) {
+            plugin.refreshIdleStation(placed)
+        }
+    }
+
+    @EventHandler
+    fun onBlockIgnite(event: BlockIgniteEvent) {
+        // The campfire is lit right after this event, so the cauldron above it is
+        // registered as idle right away. A cancelled ignition is dropped by the
+        // self healing check of the visual task.
+        val above = event.block.getRelative(BlockFace.UP)
+        if (BrewStation.isWaterCauldron(above)) {
+            plugin.sessions().markIdle(above.world.uid, PackedBlockPos.of(above))
         }
     }
 
     @EventHandler
     fun onCauldronLevelChange(event: CauldronLevelChangeEvent) {
-        if (event.reason != ChangeReason.BUCKET_FILL) {
-            return
-        }
-        val player = event.entity as? Player ?: return
         val block = event.block
-        if (BrewStation.heatSourceOf(block) == null) {
+        val position = PackedBlockPos.of(block)
+        val level = BrewStation.waterLevel(event.newState.blockData)
+        val heated = BrewStation.heatSourceOf(block) != null
+        val idle = level >= 1 && heated && plugin.sessions().at(block) == null
+        if (idle) {
+            plugin.sessions().markIdle(block.world.uid, position)
+            if (event.reason == CauldronLevelChangeEvent.ChangeReason.BUCKET_EMPTY) {
+                // Water poured over the fire: the station wakes up.
+                block.world.spawnParticle(
+                    Particle.SPLASH,
+                    block.location.add(0.5, level / 3.0, 0.5),
+                    12,
+                    SensoryCues.SURFACE_OFFSET_X,
+                    SensoryCues.SURFACE_OFFSET_Y,
+                    SensoryCues.SURFACE_OFFSET_Z
+                )
+                block.world.playSound(
+                    block.location,
+                    Sound.ENTITY_GENERIC_SPLASH,
+                    SensoryCues.IDLE_TOUCH_VOLUME,
+                    SensoryCues.IDLE_TOUCH_PITCH
+                )
+            }
             return
         }
-        if (BrewStation.waterLevel(event.newState.blockData) < 1) {
-            return
-        }
-        plugin.messages().actionBar(player, "inspect.ready")
+        plugin.sessions().clearIdle(block.world.uid, position)
     }
 
     private fun cancelSession(block: Block) {
@@ -67,10 +113,11 @@ class CauldronProtectionListener(private val plugin: BrewingPlugin) : Listener {
             Particle.SMOKE,
             block.location.add(0.5, 1.0, 0.5),
             20,
-            0.3,
-            0.3,
-            0.3
+            SensoryCues.PUFF_OFFSET,
+            SensoryCues.PUFF_OFFSET,
+            SensoryCues.PUFF_OFFSET
         )
         block.world.playSound(block.location, Sound.BLOCK_FIRE_EXTINGUISH, 1.0f, 1.0f)
+        plugin.refreshIdleStation(block)
     }
 }

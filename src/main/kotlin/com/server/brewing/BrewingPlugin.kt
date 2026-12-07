@@ -251,6 +251,27 @@ class BrewingPlugin : JavaPlugin() {
      */
     fun visualTask(): CauldronVisualTask = visualTask!!
 
+    /**
+     * Registers or clears the idle heated cauldron entry of a block.
+     *
+     * A cauldron is idle when it holds water, stands above a lit heat source, and
+     * carries no brewing session. The idle set is the only place the visual task
+     * learns about warm water, so it is refreshed whenever one of those three
+     * changes.
+     */
+    fun refreshIdleStation(block: Block) {
+        val registry = sessions ?: return
+        val position = PackedBlockPos.of(block)
+        val idle = BrewStation.isWaterCauldron(block) &&
+            BrewStation.heatSourceOf(block) != null &&
+            registry.at(block) == null
+        if (idle) {
+            registry.markIdle(block.world.uid, position)
+        } else {
+            registry.clearIdle(block.world.uid, position)
+        }
+    }
+
     companion object {
         /**
          * Highest Paper release verified with full testing (smoke test 26.1–26.3 only

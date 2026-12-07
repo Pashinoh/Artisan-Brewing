@@ -59,7 +59,7 @@ The system SHALL move the session state to `RUINED` and SHALL consume that ingre
 
 #### Scenario: A foreign item never ruins the session
 - **WHEN** a player adds a material that is in no loaded recipe to an `INFUSING` or `BREWING` session
-- **THEN** the system rejects the item without consuming it, leaves the session state unchanged, and reports the rejection in the Action Bar
+- **THEN** the system rejects the item without consuming it, leaves the session state unchanged, and shows no text
 
 ### Requirement: Thermal extraction curve
 The system SHALL calculate effective extraction time by multiplying the elapsed time since recipe lock with the configured heat source multiplier, defaulting to `CAMPFIRE` 1.0, `SOUL_CAMPFIRE` 0.75, `MAGMA_BLOCK` 1.4. The system SHALL also scale the recipe ripening window with the configured heat window multiplier, defaulting to `CAMPFIRE` 1.0, `SOUL_CAMPFIRE` 1.25, `MAGMA_BLOCK` 0.75, so the effective window is `window_seconds` times that value.
@@ -135,18 +135,18 @@ The system SHALL give one beverage item to the player who harvests the session w
 - **THEN** the brewing session is removed from the registry and the cauldron can be used for the next session
 
 ### Requirement: The batch index is recorded on each bottle
-The payload of each harvested bottle SHALL record the 1-based index of that bottle within its batch in the `batch_index` entry of the extension object.
+The payload of each harvested bottle SHALL record the 1-based index of that bottle within its batch in the `batch_index` entry of the extension object. The index SHALL count up from one for every session, whatever water level the cauldron started with.
 
 #### Scenario: The batch index is recorded
 - **WHEN** the first bottle of a batch is harvested
-- **THEN** its payload records `batch_index` 1 in the extension object, and the following bottles record 2 and 3
+- **THEN** its payload records `batch_index` 1 in the extension object, and the following bottles record 2 and 3, also on a cauldron that started at water level 2 or 1
 
 ### Requirement: Harvest rejected while the session is unlocked
-The system SHALL reject harvesting on an `INFUSING` session without consuming `GLASS_BOTTLE` and without changing session state.
+The system SHALL reject harvesting on an `INFUSING` session without consuming `GLASS_BOTTLE` and without changing session state. The refusal SHALL be answered with the sound of glass on glass and without any text.
 
 #### Scenario: A bottle on an infusing session
 - **WHEN** a player uses `GLASS_BOTTLE` on a cauldron whose session is in state `INFUSING`
-- **THEN** the system rejects harvesting, glass bottle remains in player's hand, and session state does not change
+- **THEN** the system refuses harvesting, the glass bottle remains in the player's hand, the session state does not change, and no text is shown
 
 ### Requirement: Session cancellation
 The system SHALL cancel the brewing session and remove it from registry when the cauldron is broken, the heat source is broken, an empty `BUCKET` is used on a cauldron with a session, or when the heat source goes out. Ingredients already added SHALL still be consumed on cancellation.
@@ -186,7 +186,7 @@ The system SHALL allow any player to add ingredients to the active cauldron, and
 - **THEN** player B's name and UUID are recorded as the brewer on the payload of the resulting item
 
 ### Requirement: Vanilla interaction isolation
-The system SHALL cancel vanilla interactions on a cauldron that is a brewing station, including the action of scooping water with a bottle, filling the cauldron with a water bucket, and putting items into the cauldron, directing all interactions to the brewing machine. While a brewing session is active the cauldron SHALL NOT be refilled with a water bucket.
+The system SHALL cancel vanilla interactions on a cauldron that is a brewing station, including the action of scooping water with a bottle, filling the cauldron with a water bucket, and putting items into the cauldron, directing all interactions to the brewing machine. While a brewing session is active the cauldron SHALL NOT be refilled with a water bucket. A cauldron without a session SHALL NOT cancel an empty `BUCKET` or a `GLASS_BOTTLE`, so clean water can be taken from it.
 
 #### Scenario: A bottle does not scoop water
 - **WHEN** a player uses `GLASS_BOTTLE` on a brewing station cauldron in state `BREWING`
@@ -200,8 +200,12 @@ The system SHALL cancel vanilla interactions on a cauldron that is a brewing sta
 - **WHEN** a player uses a `WATER_BUCKET` on a brewing station cauldron that has an active session
 - **THEN** the cauldron water level does not increase and the brewing session is left intact
 
+#### Scenario: An idle station gives its clean water back
+- **WHEN** a player uses an empty `BUCKET` or a `GLASS_BOTTLE` on a heated cauldron that carries no brewing session
+- **THEN** the system does not cancel the interaction, so vanilla fills the bucket or the bottle with clean water
+
 ### Requirement: Off-hand interactions never feed the station
-The system SHALL cancel an `OFF_HAND` interaction on a brewing-station block before any other handling, and SHALL never consume the item in the off hand. The off hand is used only for the non-destructive resonance check.
+The system SHALL cancel an `OFF_HAND` interaction on a brewing-station block before any other handling, and SHALL never consume the item in the off hand. The off hand never becomes an ingredient and never changes the session.
 
 #### Scenario: Off-hand interaction is cancelled
 - **WHEN** a player interacts with a brewing station block using the off hand
@@ -218,39 +222,24 @@ The system SHALL cancel a sneaking main-hand interaction with an item that canno
 - **WHEN** a player sneaks and right-clicks a brewing station with an item that cannot be used at the station
 - **THEN** the system cancels the interaction silently and changes no session state
 
-### Requirement: The empty hand reads the station state
-The system SHALL answer an empty main-hand interaction according to the session state: an idle station is reported as heated and ready or as missing its heat source, an `INFUSING` session resonates with the off hand, a `BREWING` session is stirred, and a `RUINED` session shows how to clear it.
+### Requirement: The empty hand touches the station
+The system SHALL answer an empty main-hand interaction without any text: an idle heated station answers with a splash particle and a splash sound, an `INFUSING` or `BREWING` session is stirred with a swim sound and a swirl of the liquid color, and a `RUINED` session shows dark smoke. An empty hand on a cauldron without a heat source SHALL change nothing.
 
-#### Scenario: An idle station is ready
-- **WHEN** a player right-clicks a brewing station without a session with an empty main hand
-- **THEN** the system shows splash particles, a warm water sound, and reports that the cauldron is heated and ready
-
-#### Scenario: An idle station without heat
-- **WHEN** a player right-clicks a water cauldron without a valid heat source with an empty main hand
-- **THEN** the system reports that the heat source is missing or not lit
+#### Scenario: An idle station answers with water
+- **WHEN** a player right-clicks a heated cauldron without a session with an empty main hand
+- **THEN** the system shows splash particles and a splash sound, and shows no text
 
 #### Scenario: A brewing brew is stirred
-- **WHEN** a player right-clicks a `BREWING` session with an empty main hand
-- **THEN** the system swirls the liquid color at the water surface, plays a swim sound, and shows the non-numeric tier bar in the Action Bar
+- **WHEN** a player right-clicks an `INFUSING` or `BREWING` session with an empty main hand
+- **THEN** the system swirls the liquid color at the water surface, plays a swim sound, and shows no text
 
-#### Scenario: A ruined brew shows how to clear it
+#### Scenario: A ruined brew shows dark smoke
 - **WHEN** a player right-clicks a `RUINED` session with an empty main hand
-- **THEN** the system shows dark smoke and reminds the player to clear the cauldron with an empty bucket
+- **THEN** the system shows dark smoke and shows no text
 
-### Requirement: The off hand only resonates
-The system SHALL test the item in the off hand against the collected ingredients plus that item, without changing the session, consuming the item, or changing the cauldron. A match SHALL show wax and happy villager particles with a bubble sound at pitch 1.5 and a matching Action Bar message; a mismatch SHALL show smoke with a fire extinguish sound and a mismatch message.
-
-#### Scenario: A matching off hand item resonates
-- **WHEN** the item in the off hand continues the ingredient list of a matching candidate
-- **THEN** the system shows the match particles and sound and reports the resonance in the Action Bar
-
-#### Scenario: A clashing off hand item is reported
-- **WHEN** the item in the off hand cannot continue the ingredient list of any matching candidate
-- **THEN** the system shows the mismatch particles and sound and reports the clash in the Action Bar
-
-#### Scenario: An empty off hand reports the candidate count
-- **WHEN** a player right-clicks an `INFUSING` session with an empty main hand and an empty off hand
-- **THEN** the system reports how many recipe candidates still match in the Action Bar
+#### Scenario: A cauldron without heat changes nothing
+- **WHEN** a player right-clicks a water cauldron that stands above no lit heat source
+- **THEN** the system changes nothing and shows no text
 
 ### Requirement: A plain water potion cannot refill the station
 The system SHALL report `refill-blocked` for a potion whose base potion type is `WATER`, `MUNDANE`, `THICK`, or `AWKWARD` before any recipe evaluation, unless that material is itself an ingredient in the global pool.
@@ -278,15 +267,15 @@ The system SHALL ignore an ingredient input on the same cauldron that arrives wi
 - **THEN** the system consumes only the first ingredient and keeps the session state
 
 ### Requirement: The status line never spoils the recipe
-The system SHALL keep the infusion status line free of the next ingredient name and free of any unknown-value marker, and SHALL show progress as a non-numeric tier bar, so the player reads the state of the brew without learning the recipe.
+The system SHALL keep the infusion status line free of the next ingredient name, free of any unknown-value marker, and free of any progress bar, and SHALL show exactly one colored word for the state of the brew: `Infusing`, `Simmering`, `Ready`, or `Ruined`.
 
 #### Scenario: The infusion status carries no ingredient name
 - **WHEN** the infusion status line is shown
 - **THEN** it names no next ingredient and shows no unknown-value marker
 
-#### Scenario: The progress bar carries no numbers
-- **WHEN** a progress bar is shown for any tier
-- **THEN** the bar contains no digits
+#### Scenario: The status is one word without a bar
+- **WHEN** a status line is shown for any tier
+- **THEN** it carries a single word and no bar glyph
 
 ### Requirement: The liquid surface carries the brew color
 The system SHALL color the liquid surface of the cauldron from the session: while infusing, a blend of the colors of the recipes that still match; while brewing and not yet ripe, the recipe color blended halfway to white; at the ripe tier, the full recipe color; and while ruined or burnt, the murky brown `#4A3B2C`. The color SHALL be cached per session instead of being built every tick, and SHALL be shown with an entity effect particle.
@@ -321,15 +310,30 @@ The system SHALL hold the Action Bar of a player for 1.5 seconds after a transie
 - **WHEN** a player receives an interaction message and the visual task runs within 1.5 seconds
 - **THEN** the Action Bar still shows the interaction message
 
+### Requirement: A heated idle cauldron bubbles
+The system SHALL track every `WATER_CAULDRON` with a water level of at least one that stands above a lit heat source and carries no brewing session, without scanning the world for blocks. Such a cauldron SHALL release one bubble pop and a quiet bubbling sound every 20 ticks for the players in range. The tracking SHALL be self healing: an entry is dropped when the water empties, the heat dies, or the cauldron breaks.
+
+#### Scenario: The idle cauldron bubbles
+- **WHEN** a heated cauldron holds water and carries no brewing session
+- **THEN** the system releases one bubble pop and a quiet bubbling sound every 20 ticks
+
+#### Scenario: A stale idle entry is dropped
+- **WHEN** an idle cauldron loses its water, its heat, or its cauldron
+- **THEN** the system drops it from the idle tracking and stops bubbling on it
+
 ### Requirement: Crowded chunks use fewer particles
-The system SHALL reduce the surface particle count of a cauldron from four to one when more than six active cauldrons share its chunk.
+The system SHALL reduce the surface particle count of a cauldron from four to one when more than six active cauldrons share its chunk. An idle heated cauldron in such a chunk SHALL release its bubble every 40 ticks instead of every 20 ticks, and without a sound.
 
 #### Scenario: A crowded chunk is thinned out
 - **WHEN** more than six active cauldrons are in one chunk
 - **THEN** each of those cauldrons shows one surface particle instead of four
 
+#### Scenario: A crowded chunk quiets the idle bubbles
+- **WHEN** more than six cauldrons share the chunk of an idle heated cauldron
+- **THEN** the idle cauldron bubbles every 40 ticks and plays no sound
+
 ### Requirement: Visual and audio feedback
-The system SHALL send particles and sounds only to the players within the configured radius, SHALL play the bell sound only when the session first enters the ripening window, and SHALL show the status line in the Action Bar only to players whose crosshair targets that cauldron within five blocks. The particle set of each tier is defined by the tier particle requirement.
+The system SHALL send particles and sounds only to the players within the configured radius, SHALL play the bell sound only when the session first enters the ripening window, and SHALL show the status word in the Action Bar only to players whose crosshair targets that cauldron within five blocks. The particle set of each tier is defined by the tier particle requirement.
 
 #### Scenario: The not-yet-ripe indicator
 - **WHEN** the brewing session has effective extraction time below ideal time
@@ -356,7 +360,7 @@ The system SHALL limit the number of active brewing sessions per chunk according
 
 #### Scenario: A new session is rejected once the cap is reached
 - **WHEN** a chunk already has the number of active brewing sessions equal to the configuration limit and a player adds ingredients to another cauldron in that chunk
-- **THEN** the system rejects the new session, does not consume ingredients, and informs the player with a configurable message
+- **THEN** the system rejects the new session, does not consume ingredients, and informs the player in the Action Bar
 
 ### Requirement: Minimum steep threshold
 The system SHALL refuse to harvest a `BREWING` session whose effective extraction time is below `min-steep-ratio` multiplied by the recipe ideal time. A refused harvest SHALL NOT consume the `GLASS_BOTTLE`, SHALL NOT change the session state, SHALL NOT change the cauldron, and SHALL show a status hint in the Action Bar. The default `min-steep-ratio` SHALL be `0.5`.
@@ -403,25 +407,6 @@ An `ARTISAN` result whose score reaches `high-precision-threshold` SHALL extend 
 - **WHEN** an `ARTISAN` beverage is created with a score below `high-precision-threshold`
 - **THEN** the item carries no `★` marker and the payload records no `potency_bonus`
 
-### Requirement: Aroma check
-The system SHALL answer a right-click with an empty main hand on a cauldron whose session is in state `INFUSING` without changing the session state, without consuming any item, and without changing the cauldron. When the off hand is empty the answer SHALL report how many recipe candidates still match the collected ingredients; when the off hand holds an item the answer SHALL state whether that item is a valid next ingredient for one of those candidates.
-
-#### Scenario: An empty hand reports the candidate count
-- **WHEN** a player right-clicks an `INFUSING` cauldron with an empty main hand and an empty off hand
-- **THEN** the system shows the number of matching recipe candidates in the Action Bar
-
-#### Scenario: A usable off-hand item is reported as ready
-- **WHEN** the item in the player's off hand is a valid next ingredient for one of the matching candidates
-- **THEN** the system reports the off-hand item as usable in the Action Bar
-
-#### Scenario: An unusable off-hand item is reported as a mismatch
-- **WHEN** the item in the player's off hand cannot continue the ingredient list of any matching candidate
-- **THEN** the system reports the off-hand item as a mismatch in the Action Bar
-
-#### Scenario: The aroma check does not change the session
-- **WHEN** the aroma check runs
-- **THEN** the collected ingredients, the session state, and the cauldron are unchanged
-
 ### Requirement: Session persistence across restarts
 The system SHALL write the active `INFUSING` and `BREWING` sessions to `active-sessions.json` in the plugin data folder when the plugin is disabled and SHALL restore them when the plugin is enabled. The file SHALL carry the schema version `1` and SHALL store for each session the world UUID, the block coordinates, the session state, the recipe ID, the heat source, the collected ingredients, the number of bottles already harvested, and the elapsed extraction time in nanoseconds.
 
@@ -466,8 +451,8 @@ The system SHALL publish a `BrewLockedEvent` when a recipe locks, a `BrewRuinedE
 - **WHEN** a bottle is harvested from a brewing session
 - **THEN** the system publishes a `BrewHarvestedEvent` carrying the world, the position, the tier, the score, the brewer, and the batch index
 
-### Requirement: A ruined or burnt batch refuses every ingredient
-Before evaluating an ingredient against the recipe registry, the system SHALL inspect the active session. A session in state `RUINED`, or a `BREWING` session whose effective extraction time is past the ideal time plus the effective ripening window, SHALL refuse the insertion: the item is not consumed, the session does not change, no further `BrewRuinedEvent` is published, and the Action Bar shows the refusal.
+### Requirement: A spoiled batch refuses every ingredient
+Before evaluating an ingredient against the recipe registry, the system SHALL inspect the active session. A session in state `RUINED`, or a `BREWING` session whose effective extraction time is past the ideal time plus the effective ripening window, is one spoiled state. A spoiled batch SHALL refuse the insertion: the item is not consumed, the session does not change, no further `BrewRuinedEvent` is published, and the Action Bar shows the refusal.
 
 #### Scenario: A ruined batch keeps the item
 - **WHEN** a player inserts an ingredient into a cauldron whose session is in state `RUINED`
@@ -476,6 +461,10 @@ Before evaluating an ingredient against the recipe registry, the system SHALL in
 #### Scenario: A burnt batch keeps the item
 - **WHEN** a player inserts an ingredient into a `BREWING` cauldron whose effective extraction time is past the ideal time plus the effective ripening window
 - **THEN** the system refuses the insertion, the item stays in the player's hand, and the session keeps brewing
+
+#### Scenario: A spoiled batch shows the ruined status
+- **WHEN** a session is ruined or has burned through its ripening window
+- **THEN** the surface shows the murky brown `#4A3B2C`, a smoke wisp is released every 30 ticks, the status word is `Ruined`, and the harvest yields the burnt potion with the nausea effect
 
 ### Requirement: Ingredient feedback stays diegetic
 The system SHALL show no text when an ingredient is accepted and SHALL answer with the generic splash sound at a pitch of 1.1 plus 0.15 per collected ingredient, two bubble pop particles on the water surface, and an updated liquid surface color. The system SHALL show no text when a recipe locks and SHALL answer with a low bubble column simmer at volume 0.45 and pitch 0.85.
@@ -526,7 +515,7 @@ An infusing or raw brew SHALL show the colored surface with one bubble pop. A we
 - **THEN** the system releases a single smoke wisp every 30 ticks
 
 ### Requirement: Static messages are compiled once
-The system SHALL keep all player-facing text in `messages.yml` under the sections `hud`, `inspect`, `action`, `system`, and `item`. A message without placeholders SHALL be compiled into an immutable component when the file is loaded or reloaded and SHALL be reused without parsing, while a message with placeholders SHALL be rendered on demand with a tag resolver.
+The system SHALL keep all player-facing text in `messages.yml` under the sections `hud`, `feedback`, `command`, and `item`. A message without placeholders SHALL be compiled into an immutable component when the file is loaded or reloaded and SHALL be reused without parsing, while a message with placeholders SHALL be rendered on demand with a tag resolver.
 
 #### Scenario: A static message is reused
 - **WHEN** the same placeholder-free message is shown twice
@@ -535,3 +524,7 @@ The system SHALL keep all player-facing text in `messages.yml` under the section
 #### Scenario: A message with a placeholder is rendered on demand
 - **WHEN** a message that carries a placeholder is shown
 - **THEN** the placeholder is filled by the tag resolver of that call
+
+#### Scenario: The interaction listeners never write to chat
+- **WHEN** a brewing station answers a player
+- **THEN** the answer is a sound, a particle, or an Action Bar line, and no chat message is sent

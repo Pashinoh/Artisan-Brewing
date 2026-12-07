@@ -115,34 +115,6 @@ class SensoryCuesTest {
     }
 
     @Test
-    fun rawProgressIsTwoFilledTwoEmpty() {
-        assertEquals("▰▰▱▱▱", SensoryCues.progressBar(QualityTier.RAW))
-    }
-
-    @Test
-    fun weakProgressIsFourFilledOneEmpty() {
-        assertEquals("▰▰▰▰▱", SensoryCues.progressBar(QualityTier.WEAK))
-    }
-
-    @Test
-    fun artisanProgressIsFiveFilledWithStars() {
-        assertEquals("✦ ▰▰▰▰▰ ✦", SensoryCues.progressBar(QualityTier.ARTISAN))
-    }
-
-    @Test
-    fun burntProgressIsFiveEmpty() {
-        assertEquals("▱▱▱▱▱", SensoryCues.progressBar(QualityTier.BURNT))
-    }
-
-    @Test
-    fun progressBarsContainNoDigits() {
-        for (tier in QualityTier.values()) {
-            val bar = SensoryCues.progressBar(tier)
-            assertTrue(bar.none { it.isDigit() }, "Progress bar for $tier contains digits: $bar")
-        }
-    }
-
-    @Test
     fun artisanSurfaceColorReturnsExactRecipeColor() {
         val recipeColor = Color.fromRGB(224, 163, 60)
         val result = SensoryCues.surfaceColor(QualityTier.ARTISAN, recipeColor, emptyList())
@@ -219,5 +191,13 @@ class SensoryCuesTest {
         assertEquals(100, result.red)
         assertEquals(100, result.green)
         assertEquals(100, result.blue)
+    }
+
+    @Test
+    fun surfaceOffsetsStayInsideTheCauldronRim() {
+        assertEquals(0.16, SensoryCues.SURFACE_OFFSET_X, 0.001)
+        assertEquals(0.02, SensoryCues.SURFACE_OFFSET_Y, 0.001)
+        assertEquals(0.16, SensoryCues.SURFACE_OFFSET_Z, 0.001)
+        assertTrue(SensoryCues.WISP_EXTRA <= 0.01)
     }
 }

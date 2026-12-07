@@ -11,10 +11,9 @@ import com.server.brewing.state.BrewContext
 import com.server.brewing.state.BrewState
 import com.server.brewing.state.PackedBlockPos
 import com.server.brewing.state.SurfaceTint
-import java.util.Locale
 import java.util.UUID
-import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
+import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.Particle
 import org.bukkit.Sound
@@ -27,20 +26,18 @@ import org.bukkit.entity.Player
  * Particles and sounds are only sent to players within the configured radius. The status
  * line is only sent to players whose crosshair targets that cauldron, and never while a
  * transient interaction message owns the Action Bar.
+ *
+ * Idle heated cauldrons bubble on their own, without a brewing session.
  */
 class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
 
     private val hudLock = HudPriorityLock()
 
     override fun run() {
-        val sessions = plugin.sessions().all()
-        if (sessions.isEmpty()) {
-            return
-        }
         hudLock.prune(System.nanoTime())
         val targeted = targetedViewers()
         val interval = plugin.pluginConfig().visualTaskIntervalTicks
-        for (context in sessions) {
+        for (context in plugin.sessions().all()) {
             val cauldron = plugin.blockOf(context) ?: continue
             val heat = BrewStation.heatSourceOf(cauldron)
             if (!BrewStation.isWaterCauldron(cauldron) || heat == null) {
@@ -62,6 +59,7 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
                 }
             }
         }
+        showIdleStations()
     }
 
     /**
@@ -104,18 +102,18 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
                 Particle.ENTITY_EFFECT,
                 surface,
                 surfaceCount,
-                SURFACE_OFFSET_X,
-                SURFACE_OFFSET_Y,
-                SURFACE_OFFSET_Z,
+                SensoryCues.SURFACE_OFFSET_X,
+                SensoryCues.SURFACE_OFFSET_Y,
+                SensoryCues.SURFACE_OFFSET_Z,
                 tint.color
             )
             viewer.spawnParticle(
                 Particle.BUBBLE_POP,
                 surface,
                 1,
-                SURFACE_OFFSET_X,
-                SURFACE_OFFSET_Y,
-                SURFACE_OFFSET_Z,
+                SensoryCues.SURFACE_OFFSET_X,
+                SensoryCues.SURFACE_OFFSET_Y,
+                SensoryCues.SURFACE_OFFSET_Z,
                 0.0
             )
         }
@@ -139,13 +137,17 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
             config.multiplier(heat)
         )
         val window = recipe.windowTimeSeconds * config.windowMultiplier(heat)
-        val tier = ExtractionEngine.tier(
-            effective,
-            recipe.idealTimeSeconds,
-            window,
-            false,
-            config.minSteepRatio
-        )
+        val tier = if (context.isSpoiled(effective, recipe.idealTimeSeconds, window)) {
+            QualityTier.BURNT
+        } else {
+            ExtractionEngine.tier(
+                effective,
+                recipe.idealTimeSeconds,
+                window,
+                false,
+                config.minSteepRatio
+            )
+        }
         val nearby = viewers(cauldron)
         val tint = surfaceTint(context, tier, emptyList())
         val surface = BrewStation.surfaceLocation(cauldron)
@@ -162,18 +164,18 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
                             Particle.ENTITY_EFFECT,
                             surface,
                             surfaceCount,
-                            SURFACE_OFFSET_X,
-                            SURFACE_OFFSET_Y,
-                            SURFACE_OFFSET_Z,
+                            SensoryCues.SURFACE_OFFSET_X,
+                            SensoryCues.SURFACE_OFFSET_Y,
+                            SensoryCues.SURFACE_OFFSET_Z,
                             tint.color
                         )
                         viewer.spawnParticle(
                             Particle.HAPPY_VILLAGER,
                             surface,
-                            if (entering) ARTISAN_BURST else 1,
-                            SURFACE_OFFSET_X,
-                            SURFACE_OFFSET_Y,
-                            SURFACE_OFFSET_Z
+                            if (entering) SensoryCues.ARTISAN_BURST else 1,
+                            SensoryCues.SURFACE_OFFSET_X,
+                            SensoryCues.SURFACE_OFFSET_Y,
+                            SensoryCues.SURFACE_OFFSET_Z
                         )
                     }
                 }
@@ -189,19 +191,19 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
                         Particle.ENTITY_EFFECT,
                         surface,
                         surfaceCount,
-                        SURFACE_OFFSET_X,
-                        SURFACE_OFFSET_Y,
-                        SURFACE_OFFSET_Z,
+                        SensoryCues.SURFACE_OFFSET_X,
+                        SensoryCues.SURFACE_OFFSET_Y,
+                        SensoryCues.SURFACE_OFFSET_Z,
                         tint.color
                     )
                     viewer.spawnParticle(
                         Particle.EFFECT,
                         surface,
                         1,
-                        SURFACE_OFFSET_X,
-                        SURFACE_OFFSET_Y,
-                        SURFACE_OFFSET_Z,
-                        WISP_EXTRA
+                        SensoryCues.SURFACE_OFFSET_X,
+                        SensoryCues.SURFACE_OFFSET_Y,
+                        SensoryCues.SURFACE_OFFSET_Z,
+                        SensoryCues.WISP_EXTRA
                     )
                 }
             }
@@ -211,18 +213,18 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
                         Particle.ENTITY_EFFECT,
                         surface,
                         surfaceCount,
-                        SURFACE_OFFSET_X,
-                        SURFACE_OFFSET_Y,
-                        SURFACE_OFFSET_Z,
+                        SensoryCues.SURFACE_OFFSET_X,
+                        SensoryCues.SURFACE_OFFSET_Y,
+                        SensoryCues.SURFACE_OFFSET_Z,
                         tint.color
                     )
                     viewer.spawnParticle(
                         Particle.BUBBLE_POP,
                         surface,
                         1,
-                        SURFACE_OFFSET_X,
-                        SURFACE_OFFSET_Y,
-                        SURFACE_OFFSET_Z,
+                        SensoryCues.SURFACE_OFFSET_X,
+                        SensoryCues.SURFACE_OFFSET_Y,
+                        SensoryCues.SURFACE_OFFSET_Z,
                         0.0
                     )
                 }
@@ -233,9 +235,9 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
                         Particle.ENTITY_EFFECT,
                         surface,
                         surfaceCount,
-                        SURFACE_OFFSET_X,
-                        SURFACE_OFFSET_Y,
-                        SURFACE_OFFSET_Z,
+                        SensoryCues.SURFACE_OFFSET_X,
+                        SensoryCues.SURFACE_OFFSET_Y,
+                        SensoryCues.SURFACE_OFFSET_Z,
                         tint.color
                     )
                 }
@@ -245,10 +247,10 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
                             Particle.SMOKE,
                             surface,
                             1,
-                            SURFACE_OFFSET_X,
-                            SURFACE_OFFSET_Y,
-                            SURFACE_OFFSET_Z,
-                            WISP_EXTRA
+                            SensoryCues.SURFACE_OFFSET_X,
+                            SensoryCues.SURFACE_OFFSET_Y,
+                            SensoryCues.SURFACE_OFFSET_Z,
+                            SensoryCues.WISP_EXTRA
                         )
                     }
                 }
@@ -266,7 +268,7 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
                 viewer.playSound(
                     cauldron.location,
                     Sound.BLOCK_BUBBLE_COLUMN_UPWARDS_AMBIENT,
-                    AMBIENT_VOLUME,
+                    SensoryCues.AMBIENT_VOLUME,
                     pitch
                 )
             }
@@ -274,32 +276,18 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
                 SensoryCues.warningCue(effective, recipe.idealTimeSeconds.toDouble(), window)
             ) {
                 for (viewer in nearby) {
-                    viewer.playSound(cauldron.location, Sound.BLOCK_LAVA_POP, WARNING_VOLUME, 1.0f)
+                    viewer.playSound(
+                        cauldron.location,
+                        Sound.BLOCK_LAVA_POP,
+                        SensoryCues.WARNING_VOLUME,
+                        1.0f
+                    )
                 }
             }
         }
 
         for (viewer in watchers) {
-            if (tier == QualityTier.RAW) {
-                val remaining = maxOf(
-                    0.0,
-                    recipe.idealTimeSeconds * config.minSteepRatio - effective
-                )
-                sendStatus(
-                    viewer,
-                    "hud.steeping",
-                    Placeholder.unparsed("remaining", String.format(Locale.ROOT, "%.0f", remaining))
-                )
-            } else {
-                val remaining = maxOf(0.0, recipe.idealTimeSeconds + window - effective)
-                sendStatus(
-                    viewer,
-                    "hud.brewing",
-                    Placeholder.unparsed("tier", tier.name),
-                    Placeholder.unparsed("bar", SensoryCues.progressBar(tier)),
-                    Placeholder.unparsed("remaining", String.format(Locale.ROOT, "%.0f", remaining))
-                )
-            }
+            sendStatus(viewer, statusKey(tier))
         }
     }
 
@@ -317,9 +305,9 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
                 Particle.ENTITY_EFFECT,
                 surface,
                 surfaceCount,
-                SURFACE_OFFSET_X,
-                SURFACE_OFFSET_Y,
-                SURFACE_OFFSET_Z,
+                SensoryCues.SURFACE_OFFSET_X,
+                SensoryCues.SURFACE_OFFSET_Y,
+                SensoryCues.SURFACE_OFFSET_Z,
                 tint.color
             )
         }
@@ -329,15 +317,88 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
                     Particle.SMOKE,
                     surface,
                     1,
-                    SURFACE_OFFSET_X,
-                    SURFACE_OFFSET_Y,
-                    SURFACE_OFFSET_Z,
-                    WISP_EXTRA
+                    SensoryCues.SURFACE_OFFSET_X,
+                    SensoryCues.SURFACE_OFFSET_Y,
+                    SensoryCues.SURFACE_OFFSET_Z,
+                    SensoryCues.WISP_EXTRA
                 )
             }
         }
         for (viewer in watchers) {
             sendStatus(viewer, "hud.ruined")
+        }
+    }
+
+    /**
+     * One colored word that names the state of the brew.
+     */
+    private fun statusKey(tier: QualityTier): String = when (tier) {
+        QualityTier.RAW, QualityTier.WEAK -> "hud.simmering"
+        QualityTier.ARTISAN -> "hud.ready"
+        QualityTier.BURNT -> "hud.ruined"
+    }
+
+    /**
+     * Bubbles on the idle heated cauldrons.
+     *
+     * The idle set is self healing: an entry that lost its water, its heat, or its
+     * cauldron is dropped instead of bubbling forever.
+     */
+    private fun showIdleStations() {
+        val tick = Bukkit.getCurrentTick()
+        for (world in plugin.server.worlds) {
+            for (packed in plugin.sessions().idlePositions(world.uid)) {
+                val position = PackedBlockPos(packed)
+                if (!world.isChunkLoaded(position.x() shr 4, position.z() shr 4)) {
+                    continue
+                }
+                val cauldron = world.getBlockAt(position.x(), position.y(), position.z())
+                if (!BrewStation.isValidStation(cauldron) ||
+                    plugin.sessions().at(world.uid, position) != null
+                ) {
+                    plugin.sessions().clearIdle(world.uid, position)
+                    continue
+                }
+                val crowded = plugin.sessions().cauldronsInChunk(world.uid, position.chunk()) >
+                    LOD_CHUNK_LIMIT
+                val interval = if (crowded) {
+                    SensoryCues.IDLE_BUBBLE_LOD_INTERVAL_TICKS
+                } else {
+                    SensoryCues.IDLE_BUBBLE_INTERVAL_TICKS
+                }
+                if (tick % interval != 0) {
+                    continue
+                }
+                showIdleBubbles(cauldron, crowded)
+            }
+        }
+    }
+
+    /**
+     * One bubble pop on an idle cauldron, with a quiet bubbling sound.
+     *
+     * A crowded chunk gets the bubble without the sound.
+     */
+    private fun showIdleBubbles(cauldron: Block, crowded: Boolean) {
+        val surface = BrewStation.surfaceLocation(cauldron)
+        for (viewer in viewers(cauldron)) {
+            viewer.spawnParticle(
+                Particle.BUBBLE_POP,
+                surface,
+                1,
+                SensoryCues.SURFACE_OFFSET_X,
+                SensoryCues.SURFACE_OFFSET_Y,
+                SensoryCues.SURFACE_OFFSET_Z,
+                0.0
+            )
+            if (!crowded) {
+                viewer.playSound(
+                    cauldron.location,
+                    Sound.BLOCK_BUBBLE_COLUMN_UPWARDS_AMBIENT,
+                    SensoryCues.IDLE_BUBBLE_VOLUME,
+                    SensoryCues.IDLE_BUBBLE_PITCH
+                )
+            }
         }
     }
 
@@ -395,11 +456,12 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
             Particle.SMOKE,
             cauldron.location.add(0.5, 1.0, 0.5),
             20,
-            0.3,
-            0.3,
-            0.3
+            SensoryCues.PUFF_OFFSET,
+            SensoryCues.PUFF_OFFSET,
+            SensoryCues.PUFF_OFFSET
         )
         cauldron.world.playSound(cauldron.location, Sound.BLOCK_FIRE_EXTINGUISH, 1.0f, 1.0f)
+        plugin.refreshIdleStation(cauldron)
     }
 
     private fun viewers(cauldron: Block): List<Player> {
@@ -423,26 +485,5 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
 
         /** Active cauldrons in one chunk that switch the particle count down. */
         const val LOD_CHUNK_LIMIT = 6
-
-        /** Volume of the ambient bubbling. */
-        const val AMBIENT_VOLUME = 0.3f
-
-        /** Volume of the warning pop before a brew burns. */
-        const val WARNING_VOLUME = 0.4f
-
-        /** Offset of a surface particle on the x axis. */
-        const val SURFACE_OFFSET_X = 0.16
-
-        /** Offset of a surface particle on the y axis. */
-        const val SURFACE_OFFSET_Y = 0.02
-
-        /** Offset of a surface particle on the z axis. */
-        const val SURFACE_OFFSET_Z = 0.16
-
-        /** Extra data of a wisp particle, kept inside the cauldron rim. */
-        const val WISP_EXTRA = 0.01
-
-        /** Happy villagers of the burst that marks the ripe window. */
-        const val ARTISAN_BURST = 4
     }
 }

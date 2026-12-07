@@ -2,6 +2,7 @@ package com.server.brewing.state
 
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import java.util.UUID
 import org.bukkit.block.Block
 
@@ -12,12 +13,18 @@ import org.bukkit.block.Block
  * per-chunk count is one counter read. Chunks removed from server memory do not remove
  * entries: players have consumed ingredients so sessions must persist until the chunk
  * reloads.
+ *
+ * The registry also tracks the *idle* heated cauldrons: water cauldrons above a lit heat
+ * source that carry no session. Their positions live in a primitive set per world, so the
+ * visual task can bubble on them without scanning the world for blocks.
  */
 class ActiveCauldronRegistry(private val maxPerChunk: Int) {
 
     private class WorldSessions {
         val sessions = Long2ObjectOpenHashMap<BrewContext>()
         val chunkCounts = Long2IntOpenHashMap()
+        val idle = LongOpenHashSet()
+        val idleChunkCounts = Long2IntOpenHashMap()
     }
 
     private val worlds = HashMap<UUID, WorldSessions>()
@@ -72,6 +79,57 @@ class ActiveCauldronRegistry(private val maxPerChunk: Int) {
         countInChunk(world, chunk) < maxPerChunk
 
     fun maxPerChunk(): Int = maxPerChunk
+
+    /**
+     * Registers a heated cauldron without a session as an idle station.
+     */
+    fun markIdle(world: UUID, position: PackedBlockPos) {
+        val sessions = worlds.getOrPut(world) { WorldSessions() }
+        if (sessions.idle.add(position.packed)) {
+            sessions.idleChunkCounts.addTo(position.chunk().packed, 1)
+        }
+    }
+
+    /**
+     * Drops an idle station, for example when its water runs out or its heat dies.
+     */
+    fun clearIdle(world: UUID, position: PackedBlockPos) {
+        val sessions = worlds[world] ?: return
+        if (!sessions.idle.remove(position.packed)) {
+            return
+        }
+        val chunk = position.chunk().packed
+        val remaining = sessions.idleChunkCounts.get(chunk) - 1
+        if (remaining <= 0) {
+            sessions.idleChunkCounts.remove(chunk)
+        } else {
+            sessions.idleChunkCounts.put(chunk, remaining)
+        }
+    }
+
+    /**
+     * True when the cauldron is registered as an idle heated station.
+     */
+    fun isIdle(world: UUID, position: PackedBlockPos): Boolean =
+        worlds[world]?.idle?.contains(position.packed) ?: false
+
+    /**
+     * Packed positions of the idle heated cauldrons of one world.
+     */
+    fun idlePositions(world: UUID): LongArray =
+        worlds[world]?.idle?.toLongArray() ?: LongArray(0)
+
+    /**
+     * Idle heated cauldrons in one chunk.
+     */
+    fun idleCountInChunk(world: UUID, chunk: PackedChunkPos): Int =
+        worlds[world]?.idleChunkCounts?.getOrDefault(chunk.packed, 0) ?: 0
+
+    /**
+     * Brewing sessions and idle heated cauldrons in one chunk.
+     */
+    fun cauldronsInChunk(world: UUID, chunk: PackedChunkPos): Int =
+        countInChunk(world, chunk) + idleCountInChunk(world, chunk)
 
     fun clear() {
         worlds.clear()

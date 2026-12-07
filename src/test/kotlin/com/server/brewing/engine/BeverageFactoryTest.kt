@@ -103,6 +103,16 @@ class BeverageFactoryTest {
         assertEquals(1.25, ext["potency_bonus"])
     }
 
+    @Test
+    fun spoiledBatchAlwaysYieldsTheBurntPotion() {
+        assertEquals(QualityTier.BURNT, BeverageFactory.tierFor(true, QualityTier.ARTISAN))
+        assertEquals(QualityTier.ARTISAN, BeverageFactory.tierFor(false, QualityTier.ARTISAN))
+
+        val burntPlan = BeverageFactory.effectPlan(recipe(), QualityTier.BURNT, 1.0)
+        assertEquals(1, burntPlan.size)
+        assertEquals("NAUSEA", burntPlan[0].type)
+    }
+
     private fun colorFor(recipe: Recipe, tier: QualityTier): Color =
         BeverageFactory(MessageConfig()).colorFor(recipe, tier)
 }

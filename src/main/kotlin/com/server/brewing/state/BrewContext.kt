@@ -132,24 +132,31 @@ class BrewContext(val world: UUID, val position: PackedBlockPos) {
     }
 
     /**
-     * True when the session refuses new ingredients.
+     * True when the batch can no longer be saved.
      *
      * A ruined session is closed for good, and a brew that burned through its
      * ripening window can no longer be corrected. The check never touches the
      * session, so the item stays in the player's hand.
      *
+     * This is the single definition of "spoiled": the ingredient guard, the
+     * surface color, the status word, and the burnt potion all read it.
+     *
      * @param effectiveSeconds effective extraction time of the brew
+     * @param idealSeconds     ideal time of the locked recipe
      * @param windowSeconds    effective ripening window of the brew
      */
-    fun rejectsIngredients(effectiveSeconds: Double, windowSeconds: Double): Boolean {
+    fun isSpoiled(
+        effectiveSeconds: Double,
+        idealSeconds: Int,
+        windowSeconds: Double
+    ): Boolean {
         if (state == BrewState.RUINED) {
             return true
         }
         if (state != BrewState.BREWING) {
             return false
         }
-        val locked = recipe ?: return false
-        return ExtractionEngine.isBurnt(effectiveSeconds, locked.idealTimeSeconds, windowSeconds)
+        return ExtractionEngine.isBurnt(effectiveSeconds, idealSeconds, windowSeconds)
     }
 
     /**

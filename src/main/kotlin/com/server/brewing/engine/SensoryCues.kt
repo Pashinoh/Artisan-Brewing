@@ -4,10 +4,12 @@ import org.bukkit.Color
 import kotlin.math.roundToInt
 
 /**
- * Diegetic feedback helpers: acoustic pitch, progress bars, and liquid colors.
+ * Diegetic feedback helpers: acoustic pitch, particle geometry, and liquid colors.
  *
  * Every function is a pure function of its arguments so the behaviour can be
- * verified without a running server.
+ * verified without a running server. Every sound volume, sound pitch, particle
+ * offset, and particle count of the plugin lives here, so one place decides how
+ * the machine feels and looks.
  */
 object SensoryCues {
 
@@ -46,6 +48,75 @@ object SensoryCues {
 
     /** Ticks between two celebration pulses of a ripe brew. */
     const val ARTISAN_PULSE_INTERVAL_TICKS = 20L
+
+    /** Ticks between two bubbles of an idle heated cauldron. */
+    const val IDLE_BUBBLE_INTERVAL_TICKS = 20
+
+    /** Ticks between two bubbles of an idle cauldron in a crowded chunk. */
+    const val IDLE_BUBBLE_LOD_INTERVAL_TICKS = 40
+
+    /** Volume of the splash that answers an accepted ingredient. */
+    const val SPLASH_VOLUME = 0.35f
+
+    /** Volume of the simmer that answers a locked recipe. */
+    const val RECIPE_LOCK_VOLUME = 0.45f
+
+    /** Pitch of the simmer that answers a locked recipe. */
+    const val RECIPE_LOCK_PITCH = 0.85f
+
+    /** Volume of the hiss that refuses an ingredient on a spoiled batch. */
+    const val RUINED_LOCK_VOLUME = 0.25f
+
+    /** Volume of the sounds that answer a dumped batch. */
+    const val BUCKET_VOLUME = 0.4f
+
+    /** Volume of the ambient bubbling of a brewing brew. */
+    const val AMBIENT_VOLUME = 0.3f
+
+    /** Volume of the warning pop before a brew burns. */
+    const val WARNING_VOLUME = 0.4f
+
+    /** Volume of the quiet bubbling of an idle heated cauldron. */
+    const val IDLE_BUBBLE_VOLUME = 0.15f
+
+    /** Pitch of the quiet bubbling of an idle heated cauldron. */
+    const val IDLE_BUBBLE_PITCH = 0.7f
+
+    /** Volume of the splash that answers a touch on an idle cauldron. */
+    const val IDLE_TOUCH_VOLUME = 0.25f
+
+    /** Pitch of the splash that answers a touch on an idle cauldron. */
+    const val IDLE_TOUCH_PITCH = 1.2f
+
+    /** Volume of the sound of a hand stirring the liquid. */
+    const val STIR_VOLUME = 0.25f
+
+    /** Pitch of the sound of a hand stirring the liquid. */
+    const val STIR_PITCH = 1.0f
+
+    /** Volume of the tap of a glass bottle on an unfinished brew. */
+    const val GLASS_TAP_VOLUME = 0.4f
+
+    /** Pitch of the tap of a glass bottle on an unfinished brew. */
+    const val GLASS_TAP_PITCH = 0.7f
+
+    /** Offset of a surface particle on the x axis. */
+    const val SURFACE_OFFSET_X = 0.16
+
+    /** Offset of a surface particle on the y axis. */
+    const val SURFACE_OFFSET_Y = 0.02
+
+    /** Offset of a surface particle on the z axis. */
+    const val SURFACE_OFFSET_Z = 0.16
+
+    /** Offset of a disposal puff, used when a batch is thrown away. */
+    const val PUFF_OFFSET = 0.3
+
+    /** Extra data of a wisp particle, kept inside the cauldron rim. */
+    const val WISP_EXTRA = 0.01
+
+    /** Happy villagers of the burst that marks the ripe window. */
+    const val ARTISAN_BURST = 4
 
     /**
      * Splash pitch for the ingredient that was just accepted.
@@ -111,18 +182,6 @@ object SensoryCues {
         }
         val start = ideal + window * (1.0 - WARNING_WINDOW_FRACTION)
         return effective in start..(ideal + window)
-    }
-
-    /**
-     * Progress bar of a tier. The bar carries no numbers, so it never spoils how
-     * far a brew has come.
-     */
-    @JvmStatic
-    fun progressBar(tier: QualityTier): String = when (tier) {
-        QualityTier.RAW -> "▰▰▱▱▱"
-        QualityTier.WEAK -> "▰▰▰▰▱"
-        QualityTier.ARTISAN -> "✦ ▰▰▰▰▰ ✦"
-        QualityTier.BURNT -> "▱▱▱▱▱"
     }
 
     /**
