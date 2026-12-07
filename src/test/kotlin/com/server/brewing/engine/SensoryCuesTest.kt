@@ -10,6 +10,30 @@ import org.junit.jupiter.api.Test
 class SensoryCuesTest {
 
     @Test
+    fun splashPitchProgressesByIngredientCount() {
+        assertEquals(1.1f, SensoryCues.splashPitch(0), 0.001f)
+        assertEquals(1.25f, SensoryCues.splashPitch(1), 0.001f)
+        assertEquals(1.55f, SensoryCues.splashPitch(3), 0.001f)
+    }
+
+    @Test
+    fun smokeDueReturnsTrueOnlyOnThirtiethTick() {
+        assertFalse(SensoryCues.smokeDue(0))
+        assertFalse(SensoryCues.smokeDue(10))
+        assertTrue(SensoryCues.smokeDue(30))
+        assertFalse(SensoryCues.smokeDue(45))
+        assertTrue(SensoryCues.smokeDue(60))
+    }
+
+    @Test
+    fun artisanPulseDueReturnsTrueOnTwentiethTick() {
+        assertFalse(SensoryCues.artisanPulseDue(10))
+        assertTrue(SensoryCues.artisanPulseDue(20))
+        assertFalse(SensoryCues.artisanPulseDue(30))
+        assertTrue(SensoryCues.artisanPulseDue(40))
+    }
+
+    @Test
     fun rawPitchIsConstant() {
         assertEquals(0.6f, SensoryCues.pitchFor(QualityTier.RAW, 0.0))
         assertEquals(0.6f, SensoryCues.pitchFor(QualityTier.RAW, 0.5))

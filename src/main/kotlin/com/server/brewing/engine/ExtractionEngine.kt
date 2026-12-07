@@ -41,10 +41,7 @@ object ExtractionEngine {
         ruined: Boolean,
         minSteepRatio: Double
     ): QualityTier {
-        if (ruined) {
-            return QualityTier.BURNT
-        }
-        if (effectiveSeconds > idealSeconds + windowSeconds) {
+        if (ruined || isBurnt(effectiveSeconds, idealSeconds, windowSeconds)) {
             return QualityTier.BURNT
         }
         if (effectiveSeconds >= idealSeconds) {
@@ -55,6 +52,15 @@ object ExtractionEngine {
         }
         return QualityTier.RAW
     }
+
+    /**
+     * True when the brew burned through its ripening window.
+     *
+     * The window ends at `ideal + window`; everything past it is burnt.
+     */
+    @JvmStatic
+    fun isBurnt(effectiveSeconds: Double, idealSeconds: Int, windowSeconds: Double): Boolean =
+        effectiveSeconds > idealSeconds + windowSeconds
 
     /**
      * Score 0-100 indicating how close the effective extraction time is to the ideal time.

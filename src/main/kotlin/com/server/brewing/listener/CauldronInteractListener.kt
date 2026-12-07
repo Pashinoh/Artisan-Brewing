@@ -85,7 +85,7 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
 
         when {
             material == Material.GLASS_BOTTLE -> harvest(player, block)
-            material == Material.BUCKET -> cancelSession(block, player)
+            material == Material.BUCKET -> dumpBatch(block, player)
             material == Material.WATER_BUCKET -> refillBlocked(player)
             material == Material.POTION && isWaterPotion(held) && !plugin.recipes().isIngredient(material) ->
                 refillBlocked(player)
@@ -117,9 +117,9 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
         if (BrewStation.heatSourceOf(block) == null) {
             val below = block.getRelative(BlockFace.DOWN)
             val key = if (HeatSource.byMaterial(below.type) != null) {
-                "station-unheated"
+                "inspect.unheated"
             } else {
-                "station-no-heat"
+                "inspect.no-heat"
             }
             feedback(player, key)
             return
@@ -128,12 +128,12 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
             Particle.SPLASH,
             BrewStation.surfaceLocation(block),
             12,
-            0.25,
-            0.1,
-            0.25
+            SURFACE_OFFSET_X,
+            SURFACE_OFFSET_Y,
+            SURFACE_OFFSET_Z
         )
         player.playSound(block.location, Sound.BLOCK_BUBBLE_COLUMN_UPWARDS_INSIDE, 0.4f, 1.0f)
-        feedback(player, "station-ready")
+        feedback(player, "inspect.ready")
     }
 
     /**
@@ -144,24 +144,45 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
         val offHand = player.inventory.itemInOffHand
         if (offHand.type == Material.AIR) {
             val count = plugin.recipes().candidatesFor(context.ingredients()).size
-            feedback(player, "aroma-check-candidates", Placeholder.unparsed("count", count.toString()))
+            feedback(player, "inspect.aroma-candidates", Placeholder.unparsed("count", count.toString()))
             return
         }
         val surface = BrewStation.surfaceLocation(block)
         if (plugin.recipes().isValidPrefix(context.ingredients() + offHand.type)) {
-            block.world.spawnParticle(Particle.WAX_ON, surface, 10, 0.25, 0.15, 0.25)
-            block.world.spawnParticle(Particle.HAPPY_VILLAGER, surface, 4, 0.2, 0.1, 0.2)
+            block.world.spawnParticle(
+                Particle.WAX_ON,
+                surface,
+                10,
+                SURFACE_OFFSET_X,
+                SURFACE_OFFSET_Y,
+                SURFACE_OFFSET_Z
+            )
+            block.world.spawnParticle(
+                Particle.HAPPY_VILLAGER,
+                surface,
+                4,
+                SURFACE_OFFSET_X,
+                SURFACE_OFFSET_Y,
+                SURFACE_OFFSET_Z
+            )
             player.playSound(
                 block.location,
                 Sound.BLOCK_BUBBLE_COLUMN_UPWARDS_AMBIENT,
                 0.5f,
                 1.5f
             )
-            feedback(player, "aroma-check-match")
+            feedback(player, "inspect.aroma-match")
         } else {
-            block.world.spawnParticle(Particle.SMOKE, surface, 8, 0.2, 0.15, 0.2)
+            block.world.spawnParticle(
+                Particle.SMOKE,
+                surface,
+                8,
+                SURFACE_OFFSET_X,
+                SURFACE_OFFSET_Y,
+                SURFACE_OFFSET_Z
+            )
             player.playSound(block.location, Sound.BLOCK_FIRE_EXTINGUISH, 0.3f, 1.6f)
-            feedback(player, "aroma-check-mismatch")
+            feedback(player, "inspect.aroma-mismatch")
         }
     }
 
@@ -191,14 +212,22 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
             Particle.DUST,
             surface,
             12,
-            0.3,
-            0.05,
-            0.3,
+            SURFACE_OFFSET_X,
+            SURFACE_OFFSET_Y,
+            SURFACE_OFFSET_Z,
             DustOptions(color, Recipe.DUST_SIZE)
         )
-        block.world.spawnParticle(Particle.ENTITY_EFFECT, surface, 6, 0.2, 0.1, 0.2, color)
+        block.world.spawnParticle(
+            Particle.ENTITY_EFFECT,
+            surface,
+            6,
+            SURFACE_OFFSET_X,
+            SURFACE_OFFSET_Y,
+            SURFACE_OFFSET_Z,
+            color
+        )
         player.playSound(block.location, Sound.ENTITY_GENERIC_SWIM, 0.3f, 1.0f)
-        feedback(player, "stir-feedback", Placeholder.unparsed("bar", SensoryCues.progressBar(tier)))
+        feedback(player, "inspect.stir-feedback", Placeholder.unparsed("bar", SensoryCues.progressBar(tier)))
     }
 
     /**
@@ -209,36 +238,48 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
             Particle.SMOKE,
             BrewStation.surfaceLocation(block),
             10,
-            0.25,
-            0.15,
-            0.25
+            SURFACE_OFFSET_X,
+            SURFACE_OFFSET_Y,
+            SURFACE_OFFSET_Z
         )
-        feedback(player, "ruined-clear-hint")
+        feedback(player, "inspect.ruined-clear-hint")
     }
 
     /**
      * Adds an ingredient to the session on the cauldron.
      *
      * Items outside the global ingredient pool are foreign to the machine: they
-     * are rejected without being consumed and never ruin a running session.
+     * are rejected without being consumed and never ruin a running session. A
+     * session that is already ruined or burnt refuses every ingredient without
+     * consuming it, so the player keeps the item.
      */
     private fun addIngredient(player: Player, block: Block, material: Material) {
+        val context = plugin.sessions().at(block)
+        if (context != null && rejectsIngredients(context)) {
+            feedback(player, "action.ruined-locked")
+            player.playSound(
+                block.location,
+                Sound.BLOCK_FIRE_EXTINGUISH,
+                RUINED_LOCK_VOLUME,
+                1.0f
+            )
+            return
+        }
         if (!plugin.recipes().isIngredient(material)) {
             feedback(
                 player,
-                "ingredient-rejected",
+                "action.ingredient-rejected",
                 Placeholder.unparsed("ingredient", material.name)
             )
             return
         }
 
-        val context = plugin.sessions().at(block)
         if (context == null) {
             val opening = plugin.recipes().evaluate(emptyList(), material)
             if (opening.match != RecipeRegistry.Match.ACCEPTED) {
                 feedback(
                     player,
-                    "ingredient-rejected",
+                    "action.ingredient-rejected",
                     Placeholder.unparsed("ingredient", material.name)
                 )
                 return
@@ -246,7 +287,7 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
             if (!plugin.sessions().hasCapacity(block)) {
                 plugin.messages().send(
                     player,
-                    "cauldron-limit",
+                    "system.cauldron-limit",
                     Placeholder.unparsed("limit", plugin.sessions().maxPerChunk().toString())
                 )
                 return
@@ -271,6 +312,25 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
     }
 
     /**
+     * True when the session refuses new ingredients because it is ruined or
+     * because its brew burned through the ripening window.
+     */
+    private fun rejectsIngredients(context: BrewContext): Boolean {
+        if (context.state() == BrewState.RUINED) {
+            return true
+        }
+        val recipe = context.recipe() ?: return false
+        val heat = context.heatSource() ?: return false
+        val config = plugin.pluginConfig()
+        val effective = ExtractionEngine.effectiveElapsedSeconds(
+            context.elapsedNanos(),
+            config.multiplier(heat)
+        )
+        val window = recipe.windowTimeSeconds * config.windowMultiplier(heat)
+        return context.rejectsIngredients(effective, window)
+    }
+
+    /**
      * Consumes the ingredient and applies the match result to the session.
      */
     private fun insert(
@@ -289,14 +349,9 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
             context.markInput(System.nanoTime())
             player.playSound(
                 block.location,
-                Sound.BLOCK_BUBBLE_COLUMN_UPWARDS_AMBIENT,
-                1.0f,
-                1.0f
-            )
-            feedback(
-                player,
-                "recipe-locked",
-                Placeholder.unparsed("recipe", recipe.displayName)
+                Sound.BLOCK_BUBBLE_COLUMN_WHIRLPOOL_AMBIENT,
+                RECIPE_LOCK_VOLUME,
+                RECIPE_LOCK_PITCH
             )
             plugin.server.pluginManager.callEvent(
                 BrewLockedEvent(context.world, context.position, recipe.id)
@@ -308,14 +363,18 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
             context.markInput(System.nanoTime())
             player.playSound(
                 block.location,
-                Sound.BLOCK_BUBBLE_COLUMN_UPWARDS_AMBIENT,
-                1.0f,
-                1.0f
+                Sound.ENTITY_GENERIC_SPLASH,
+                SPLASH_VOLUME,
+                SensoryCues.splashPitch(context.ingredients().size)
             )
-            feedback(
-                player,
-                "ingredient-accepted",
-                Placeholder.unparsed("ingredient", material.name)
+            player.spawnParticle(
+                Particle.BUBBLE_POP,
+                BrewStation.surfaceLocation(block),
+                2,
+                SURFACE_OFFSET_X,
+                SURFACE_OFFSET_Y,
+                SURFACE_OFFSET_Z,
+                0.0
             )
             return
         }
@@ -328,11 +387,11 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
 
     private fun harvest(player: Player, block: Block) {
         val context = plugin.sessions().at(block) ?: run {
-            plugin.messages().send(player, "no-session")
+            plugin.messages().send(player, "action.no-session")
             return
         }
         if (context.state() == BrewState.INFUSING) {
-            plugin.messages().send(player, "harvest-rejected")
+            plugin.messages().send(player, "action.harvest-rejected")
             return
         }
 
@@ -361,7 +420,7 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
                     maxOf(0.0, recipe.idealTimeSeconds * config.minSteepRatio - effective)
                 feedback(
                     player,
-                    "harvest-too-early",
+                    "action.too-early",
                     Placeholder.unparsed("remaining", String.format(Locale.ROOT, "%.0f", steepRemaining))
                 )
                 return
@@ -408,7 +467,7 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
                 batchIndex
             )
         )
-        plugin.messages().send(player, "harvest-done")
+        plugin.messages().send(player, "action.harvest-done")
     }
 
     /**
@@ -431,7 +490,13 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
         return false
     }
 
-    private fun cancelSession(block: Block, player: Player) {
+    /**
+     * Dumps the batch on the cauldron.
+     *
+     * The water is infused or burnt, so it cannot be taken back as clean water:
+     * the bucket stays empty and the cauldron ends up empty.
+     */
+    private fun dumpBatch(block: Block, player: Player) {
         plugin.sessions().remove(block.world.uid, PackedBlockPos.of(block)) ?: return
         block.type = Material.CAULDRON
         block.world.spawnParticle(
@@ -442,8 +507,9 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
             0.3,
             0.3
         )
-        block.world.playSound(block.location, Sound.BLOCK_FIRE_EXTINGUISH, 1.0f, 1.0f)
-        plugin.messages().send(player, "session-cancelled")
+        player.playSound(block.location, Sound.ITEM_BUCKET_EMPTY, BUCKET_VOLUME, 1.0f)
+        player.playSound(block.location, Sound.BLOCK_FIRE_EXTINGUISH, BUCKET_VOLUME, 1.0f)
+        feedback(player, "action.batch-dumped")
     }
 
     private fun ruinedFeedback(player: Player, block: Block) {
@@ -455,14 +521,14 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
             0.3,
             0.3
         )
-        plugin.messages().send(player, "session-ruined")
+        plugin.messages().send(player, "action.session-ruined")
     }
 
     /**
      * Tells the player that the cauldron cannot be refilled.
      */
     private fun refillBlocked(player: Player) {
-        feedback(player, "refill-blocked")
+        feedback(player, "action.refill-blocked")
     }
 
     /**
@@ -522,5 +588,29 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
     companion object {
         /** Nanoseconds an ingredient input is ignored after an accepted one. */
         const val INPUT_DEBOUNCE_NANOS = 250_000_000L
+
+        /** Offset of a surface particle on the x axis. */
+        const val SURFACE_OFFSET_X = 0.16
+
+        /** Offset of a surface particle on the y axis. */
+        const val SURFACE_OFFSET_Y = 0.02
+
+        /** Offset of a surface particle on the z axis. */
+        const val SURFACE_OFFSET_Z = 0.16
+
+        /** Volume of the hiss that refuses an ingredient on a ruined batch. */
+        const val RUINED_LOCK_VOLUME = 0.25f
+
+        /** Volume of the splash that answers an accepted ingredient. */
+        const val SPLASH_VOLUME = 0.35f
+
+        /** Volume of the simmer that answers a locked recipe. */
+        const val RECIPE_LOCK_VOLUME = 0.45f
+
+        /** Pitch of the simmer that answers a locked recipe. */
+        const val RECIPE_LOCK_PITCH = 0.85f
+
+        /** Volume of the sounds that answer a dumped batch. */
+        const val BUCKET_VOLUME = 0.4f
     }
 }

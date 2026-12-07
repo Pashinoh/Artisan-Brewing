@@ -149,7 +149,7 @@ The system SHALL reject harvesting on an `INFUSING` session without consuming `G
 - **THEN** the system rejects harvesting, glass bottle remains in player's hand, and session state does not change
 
 ### Requirement: Session cancellation
-The system SHALL cancel the brewing session and remove it from registry when the cauldron is broken, the heat source is broken, an empty `BUCKET` is used on a cauldron with a session, or when the heat source goes out. An empty `BUCKET` SHALL cancel the session, remove it from the registry, and empty the cauldron to `Material.CAULDRON` in a single action. Ingredients already added SHALL still be consumed on cancellation.
+The system SHALL cancel the brewing session and remove it from registry when the cauldron is broken, the heat source is broken, an empty `BUCKET` is used on a cauldron with a session, or when the heat source goes out. Ingredients already added SHALL still be consumed on cancellation.
 
 #### Scenario: The cauldron is destroyed
 - **WHEN** a player breaks the cauldron that has a brewing session
@@ -157,7 +157,7 @@ The system SHALL cancel the brewing session and remove it from registry when the
 
 #### Scenario: An empty bucket cancels the session
 - **WHEN** a player uses an empty `BUCKET` on a cauldron with a brewing session
-- **THEN** the session is cancelled and removed from the registry in one action, the cauldron becomes `Material.CAULDRON`, ingredients are still consumed, and black smoke particles and fire extinguish sound play
+- **THEN** the session is cancelled and removed from the registry in one action, the cauldron becomes `Material.CAULDRON`, the bucket stays empty, and the dump notice is shown in the Action Bar
 
 #### Scenario: The heat source goes out
 - **WHEN** the heat source below the cauldron no longer glows while a session is active
@@ -289,7 +289,7 @@ The system SHALL keep the infusion status line free of the next ingredient name 
 - **THEN** the bar contains no digits
 
 ### Requirement: The liquid surface carries the brew color
-The system SHALL color the liquid surface of the cauldron from the session: while infusing, a blend of the colors of the recipes that still match; while brewing and not yet ripe, the recipe color blended halfway to white; at the ripe tier, the full recipe color; and while ruined or burnt, the murky brown `#4A3B2C`. The color and its particle dust SHALL be compiled once per recipe and cached per session instead of being built every tick.
+The system SHALL color the liquid surface of the cauldron from the session: while infusing, a blend of the colors of the recipes that still match; while brewing and not yet ripe, the recipe color blended halfway to white; at the ripe tier, the full recipe color; and while ruined or burnt, the murky brown `#4A3B2C`. The color SHALL be cached per session instead of being built every tick, and SHALL be shown with an entity effect particle.
 
 #### Scenario: An infusing brew blends the candidates
 - **WHEN** a session is infusing and several recipes still match
@@ -301,7 +301,7 @@ The system SHALL color the liquid surface of the cauldron from the session: whil
 
 #### Scenario: A burnt brew shows murky brown
 - **WHEN** a session is burnt or ruined
-- **THEN** the liquid surface shows the murky brown `#4A3B2C` with smoke particles
+- **THEN** the liquid surface shows the murky brown `#4A3B2C` and a thinned smoke wisp
 
 ### Requirement: The bubbling follows the ripeness
 The system SHALL play the bubble column sound with a pitch of 0.6 while the brew is raw, a pitch rising linearly from 0.9 to 1.4 while the brew is weak, and a pitch of 1.6 at the ripe tier, and SHALL add a lava pop sound during the last 15% of the ripe window.
@@ -329,19 +329,19 @@ The system SHALL reduce the surface particle count of a cauldron from four to on
 - **THEN** each of those cauldrons shows one surface particle instead of four
 
 ### Requirement: Visual and audio feedback
-The system SHALL display phasing indicators periodically: white smoke when not yet ripe, green or gold particles with bell sound inside the ripening window, and black smoke when too long or the session is `RUINED`. The bell sound SHALL play only when the session first enters the ripening window. Particles and sounds SHALL only reach players within the configured radius. The status line SHALL be shown in the Action Bar and only to players whose crosshair targets that cauldron within five blocks.
+The system SHALL send particles and sounds only to the players within the configured radius, SHALL play the bell sound only when the session first enters the ripening window, and SHALL show the status line in the Action Bar only to players whose crosshair targets that cauldron within five blocks. The particle set of each tier is defined by the tier particle requirement.
 
 #### Scenario: The not-yet-ripe indicator
 - **WHEN** the brewing session has effective extraction time below ideal time
-- **THEN** the system displays white smoke particles on the cauldron
+- **THEN** the system shows the pale liquid surface with a bubble pop and no cloud smoke
 
 #### Scenario: The ripening window indicator
 - **WHEN** the brewing session has effective extraction time inside the ripening window
-- **THEN** the system displays green or gold particles and plays bell sound when that window is first reached
+- **THEN** the system shows the saturated liquid surface, happy villager particles, and the bell sound when that window is first reached
 
 #### Scenario: The too-long indicator
 - **WHEN** the brewing session has effective extraction time outside the ripening window or is in state `RUINED`
-- **THEN** the system displays black smoke particles on the cauldron
+- **THEN** the system shows the murky liquid surface and a thinned smoke wisp
 
 #### Scenario: Feedback is limited by radius
 - **WHEN** there are no players within the configured radius of the active cauldron
@@ -465,3 +465,73 @@ The system SHALL publish a `BrewLockedEvent` when a recipe locks, a `BrewRuinedE
 #### Scenario: Harvesting a bottle publishes the event
 - **WHEN** a bottle is harvested from a brewing session
 - **THEN** the system publishes a `BrewHarvestedEvent` carrying the world, the position, the tier, the score, the brewer, and the batch index
+
+### Requirement: A ruined or burnt batch refuses every ingredient
+Before evaluating an ingredient against the recipe registry, the system SHALL inspect the active session. A session in state `RUINED`, or a `BREWING` session whose effective extraction time is past the ideal time plus the effective ripening window, SHALL refuse the insertion: the item is not consumed, the session does not change, no further `BrewRuinedEvent` is published, and the Action Bar shows the refusal.
+
+#### Scenario: A ruined batch keeps the item
+- **WHEN** a player inserts an ingredient into a cauldron whose session is in state `RUINED`
+- **THEN** the system refuses the insertion, the item stays in the player's hand, and no further ruin event is published
+
+#### Scenario: A burnt batch keeps the item
+- **WHEN** a player inserts an ingredient into a `BREWING` cauldron whose effective extraction time is past the ideal time plus the effective ripening window
+- **THEN** the system refuses the insertion, the item stays in the player's hand, and the session keeps brewing
+
+### Requirement: Ingredient feedback stays diegetic
+The system SHALL show no text when an ingredient is accepted and SHALL answer with the generic splash sound at a pitch of 1.1 plus 0.15 per collected ingredient, two bubble pop particles on the water surface, and an updated liquid surface color. The system SHALL show no text when a recipe locks and SHALL answer with a low bubble column simmer at volume 0.45 and pitch 0.85.
+
+#### Scenario: An accepted ingredient splashes
+- **WHEN** an ingredient is accepted by an infusing session
+- **THEN** no message is shown, the splash sound plays with the pitch of the collected ingredient count, and two bubble pops rise from the surface
+
+#### Scenario: A locked recipe simmers
+- **WHEN** the collected ingredient list completes a recipe
+- **THEN** no message is shown and the bubble column simmer plays instead
+
+### Requirement: The empty bucket dumps the batch
+Using an empty `BUCKET` on a cauldron with an active session SHALL cancel the session, empty the cauldron to `Material.CAULDRON`, keep the bucket empty because infused brew water cannot be reclaimed as clean water, play the bucket empty sound and the fire extinguish sound at volume 0.4, and show the dump notice in the Action Bar.
+
+#### Scenario: The bucket stays empty
+- **WHEN** a player uses an empty `BUCKET` on a cauldron with an active session
+- **THEN** the bucket is not filled with water and the cauldron becomes `Material.CAULDRON`
+
+#### Scenario: The dump is announced in the Action Bar
+- **WHEN** a batch is dumped with an empty bucket
+- **THEN** the Action Bar states that the batch was discarded and that clean water cannot be retrieved from it
+
+### Requirement: Surface particles stay inside the cauldron
+All surface particles SHALL use the offsets 0.16 on x, 0.02 on y, and 0.16 on z and an extra value of at most 0.01, so no particle bursts past the cauldron rim. While a brew is infusing or raw the system SHALL spawn no cloud particles.
+
+#### Scenario: A surface particle stays inside the rim
+- **WHEN** the visual task spawns a particle on the liquid surface
+- **THEN** the particle uses the tight surface offsets and an extra value of at most 0.01
+
+#### Scenario: A raw brew makes no cloud
+- **WHEN** a session is infusing or its brew is raw
+- **THEN** no cloud particle is spawned on the cauldron
+
+### Requirement: The particle set follows the tier
+An infusing or raw brew SHALL show the colored surface with one bubble pop. A weak brew SHALL add one effect wisp to the pale surface. A ripe brew SHALL celebrate once with four happy villagers and a chime, then repeat one happy villager with the saturated surface every 20 ticks. A burnt or ruined brew SHALL show the murky surface and release one smoke wisp every 30 ticks.
+
+#### Scenario: A weak brew shows one wisp
+- **WHEN** the brew is weak
+- **THEN** the surface shows the pale color with a single effect wisp
+
+#### Scenario: A ripe brew pulses every 20 ticks
+- **WHEN** the brew stays inside the ripening window
+- **THEN** the system celebrates once with four happy villagers and then adds one happy villager every 20 ticks
+
+#### Scenario: A burnt brew smokes every 30 ticks
+- **WHEN** the brew is burnt or the session is ruined
+- **THEN** the system releases a single smoke wisp every 30 ticks
+
+### Requirement: Static messages are compiled once
+The system SHALL keep all player-facing text in `messages.yml` under the sections `hud`, `inspect`, `action`, `system`, and `item`. A message without placeholders SHALL be compiled into an immutable component when the file is loaded or reloaded and SHALL be reused without parsing, while a message with placeholders SHALL be rendered on demand with a tag resolver.
+
+#### Scenario: A static message is reused
+- **WHEN** the same placeholder-free message is shown twice
+- **THEN** both showings use the component compiled at load time
+
+#### Scenario: A message with a placeholder is rendered on demand
+- **WHEN** a message that carries a placeholder is shown
+- **THEN** the placeholder is filled by the tag resolver of that call

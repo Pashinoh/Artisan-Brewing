@@ -3,7 +3,6 @@ package com.server.brewing.listener
 import com.server.brewing.BrewingPlugin
 import com.server.brewing.engine.BrewStation
 import com.server.brewing.state.PackedBlockPos
-import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder
 import org.bukkit.Particle
 import org.bukkit.Sound
 import org.bukkit.block.Block
@@ -53,11 +52,13 @@ class CauldronProtectionListener(private val plugin: BrewingPlugin) : Listener {
         }
         val player = event.entity as? Player ?: return
         val block = event.block
-        val heat = BrewStation.heatSourceOf(block) ?: return
+        if (BrewStation.heatSourceOf(block) == null) {
+            return
+        }
         if (BrewStation.waterLevel(event.newState.blockData) < 1) {
             return
         }
-        plugin.messages().actionBar(player, "station-active", Placeholder.unparsed("heat", heat.name))
+        plugin.messages().actionBar(player, "inspect.ready")
     }
 
     private fun cancelSession(block: Block) {

@@ -1,12 +1,12 @@
 package com.server.brewing.state
 
 import com.server.brewing.config.Recipe
+import com.server.brewing.engine.ExtractionEngine
 import com.server.brewing.engine.HeatSource
 import com.server.brewing.engine.QualityTier
 import java.util.UUID
 import org.bukkit.Color
 import org.bukkit.Material
-import org.bukkit.Particle
 
 /**
  * One brewing session in memory at a single cauldron coordinates.
@@ -31,6 +31,7 @@ class BrewContext(val world: UUID, val position: PackedBlockPos) {
     private var bottlesHarvested: Int = 0
     private var lastInputNano: Long = 0L
     private var surfaceTint: SurfaceTint? = null
+    private var visualTicks: Long = 0L
 
     fun id(): UUID = id
 
@@ -120,6 +121,38 @@ class BrewContext(val world: UUID, val position: PackedBlockPos) {
     }
 
     /**
+     * Counts one visual task cycle and returns the ticks counted for this session.
+     *
+     * The visual task uses the counter to throttle the smoke and celebration
+     * effects, so their cadence stays the same whatever the task interval is.
+     */
+    fun advanceVisualTicks(intervalTicks: Int): Long {
+        visualTicks += maxOf(1, intervalTicks)
+        return visualTicks
+    }
+
+    /**
+     * True when the session refuses new ingredients.
+     *
+     * A ruined session is closed for good, and a brew that burned through its
+     * ripening window can no longer be corrected. The check never touches the
+     * session, so the item stays in the player's hand.
+     *
+     * @param effectiveSeconds effective extraction time of the brew
+     * @param windowSeconds    effective ripening window of the brew
+     */
+    fun rejectsIngredients(effectiveSeconds: Double, windowSeconds: Double): Boolean {
+        if (state == BrewState.RUINED) {
+            return true
+        }
+        if (state != BrewState.BREWING) {
+            return false
+        }
+        val locked = recipe ?: return false
+        return ExtractionEngine.isBurnt(effectiveSeconds, locked.idealTimeSeconds, windowSeconds)
+    }
+
+    /**
      * Locks the recipe and starts extraction time calculation.
      */
     fun lock(lockedRecipe: Recipe, source: HeatSource) {
@@ -196,11 +229,9 @@ class BrewContext(val world: UUID, val position: PackedBlockPos) {
  * @param tier       tier of the brew, null while the session is infusing
  * @param candidates recipes that still match an infusing session
  * @param color      liquid color shown on the surface
- * @param dust       particle dust compiled from the color
  */
 data class SurfaceTint(
     val tier: QualityTier?,
     val candidates: List<Recipe>,
-    val color: Color,
-    val dust: Particle.DustOptions
+    val color: Color
 )

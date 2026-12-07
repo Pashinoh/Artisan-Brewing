@@ -185,4 +185,58 @@ class BrewContextTest {
             registry.evaluate(context.ingredients(), Material.SWEET_BERRIES).match
         )
     }
+
+    @Test
+    fun ruinedSessionRejectsIngredientsAndPreservesState() {
+        val context = context()
+        context.addIngredient(Material.HONEY_BOTTLE)
+        context.lock(recipe(), HeatSource.CAMPFIRE)
+        context.ruin()
+
+        val ingredientsBefore = context.ingredients()
+        val stateBefore = context.state()
+
+        assertTrue(context.rejectsIngredients(100.0, 15.0))
+
+        assertEquals(ingredientsBefore, context.ingredients())
+        assertEquals(stateBefore, context.state())
+    }
+
+    @Test
+    fun brewingSessionPastWindowRejectsIngredients() {
+        val context = context()
+        context.addIngredient(Material.HONEY_BOTTLE)
+        context.lock(recipe(), HeatSource.CAMPFIRE)
+
+        assertTrue(context.rejectsIngredients(100.0, 15.0))
+    }
+
+    @Test
+    fun brewingSessionInsideWindowAcceptsIngredients() {
+        val context = context()
+        context.addIngredient(Material.HONEY_BOTTLE)
+        context.lock(recipe(), HeatSource.CAMPFIRE)
+
+        assertFalse(context.rejectsIngredients(70.0, 15.0))
+    }
+
+    @Test
+    fun infusingSessionAcceptsIngredients() {
+        val context = context()
+
+        assertFalse(context.rejectsIngredients(50.0, 15.0))
+    }
+
+    @Test
+    fun advanceVisualTicksAccumulatesMonotonically() {
+        val context = context()
+
+        val first = context.advanceVisualTicks(10)
+        val second = context.advanceVisualTicks(20)
+
+        assertEquals(10L, first)
+        assertEquals(30L, second)
+        assertTrue(first > 0L)
+        assertTrue(second > first)
+    }
 }

@@ -1,7 +1,6 @@
 package com.server.brewing.engine
 
 import org.bukkit.Color
-import org.bukkit.Particle
 import kotlin.math.roundToInt
 
 /**
@@ -17,12 +16,6 @@ object SensoryCues {
 
     /** White used to pale a recipe color for the weak tiers. */
     val WHITE: Color = Color.WHITE
-
-    /** Particle size of the liquid surface dust. */
-    const val DUST_SIZE = 1.0f
-
-    /** Particle dust of a burnt brew, compiled once. */
-    val BURNT_DUST: Particle.DustOptions = Particle.DustOptions(BURNT_COLOR, DUST_SIZE)
 
     /** Low bubble pitch while the brew is too raw to harvest. */
     const val RAW_PITCH = 0.6f
@@ -41,6 +34,44 @@ object SensoryCues {
 
     /** Fraction of the ripe window that warns the player before the brew burns. */
     const val WARNING_WINDOW_FRACTION = 0.15
+
+    /** Pitch of the splash that answers an accepted ingredient. */
+    const val SPLASH_PITCH_BASE = 1.1f
+
+    /** Pitch the splash gains per collected ingredient. */
+    const val SPLASH_PITCH_STEP = 0.15f
+
+    /** Ticks between two smoke wisps of a burnt or ruined brew. */
+    const val SMOKE_INTERVAL_TICKS = 30L
+
+    /** Ticks between two celebration pulses of a ripe brew. */
+    const val ARTISAN_PULSE_INTERVAL_TICKS = 20L
+
+    /**
+     * Splash pitch for the ingredient that was just accepted.
+     *
+     * The pitch rises with every collected ingredient, so the sound alone tells
+     * the player how far the brew has come.
+     *
+     * @param collectedCount number of ingredients collected after the acceptance
+     */
+    @JvmStatic
+    fun splashPitch(collectedCount: Int): Float =
+        SPLASH_PITCH_BASE + collectedCount * SPLASH_PITCH_STEP
+
+    /**
+     * True when a burnt or ruined brew has to release a smoke wisp.
+     */
+    @JvmStatic
+    fun smokeDue(ticks: Long): Boolean =
+        ticks > 0L && ticks % SMOKE_INTERVAL_TICKS == 0L
+
+    /**
+     * True when a ripe brew has to release a celebration pulse.
+     */
+    @JvmStatic
+    fun artisanPulseDue(ticks: Long): Boolean =
+        ticks > 0L && ticks % ARTISAN_PULSE_INTERVAL_TICKS == 0L
 
     /**
      * Bubble pitch for a tier.

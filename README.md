@@ -29,6 +29,8 @@ thermal-extraction brewing station. No client mod, no resource pack required, no
 - `WEAK` carries only the first recipe effect, `ARTISAN` carries all of them, and a score of 95 or more
   makes the brew `★ High Precision` with 25% longer effects.
 - The status line follows the player's crosshair, and active sessions survive a server restart.
+- The machine answers in sound and light: an accepted ingredient splashes, a locked recipe simmers, and
+  no text ever names the next ingredient or the matched recipe.
 
 The full rules live in [`docs/design.md`](docs/design.md) and the normative contract in
 [`openspec/specs/`](openspec/specs/).

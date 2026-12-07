@@ -1,6 +1,8 @@
 package com.server.brewing.engine
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class ExtractionEngineTest {
@@ -65,5 +67,11 @@ class ExtractionEngineTest {
         assertEquals(95, ExtractionEngine.score(63.0, 60))
         assertEquals(50, ExtractionEngine.score(30.0, 60))
         assertEquals(0, ExtractionEngine.score(120.0, 60))
+    }
+
+    @Test
+    fun burntBandStartsAfterTheEndOfTheWindow() {
+        assertFalse(ExtractionEngine.isBurnt(75.0, 60, 15.0))
+        assertTrue(ExtractionEngine.isBurnt(75.1, 60, 15.0))
     }
 }

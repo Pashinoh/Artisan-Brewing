@@ -10,27 +10,48 @@ import org.bukkit.entity.Player
 /**
  * All player-facing text from `messages.yml`, rendered with MiniMessage.
  *
+ * Messages without placeholders are compiled once per load into immutable
+ * components, so the Action Bar of the visual task costs no parsing per tick.
+ * Messages with placeholders are rendered on demand with a tag resolver.
+ *
  * No message strings are written directly in plugin classes.
  */
 class MessageConfig {
 
     private val miniMessage = MiniMessage.miniMessage()
-    private val messages = mutableMapOf<String, String>()
+    private val standardTags = miniMessage.tags()
+    private val raw = mutableMapOf<String, String>()
+    private val compiled = mutableMapOf<String, Component>()
 
     fun load(config: FileConfiguration) {
-        messages.clear()
+        raw.clear()
+        compiled.clear()
         for (key in config.getKeys(true)) {
-            if (config.isString(key)) {
-                messages[key] = config.getString(key, "")!!
+            if (!config.isString(key)) {
+                continue
+            }
+            val text = config.getString(key, "")!!
+            raw[key] = text
+            if (!hasPlaceholder(text)) {
+                compiled[key] = miniMessage.deserialize(text)
             }
         }
     }
 
-    fun has(key: String): Boolean = messages.containsKey(key)
+    fun has(key: String): Boolean = raw.containsKey(key)
+
+    /**
+     * True when the message has no placeholder and is compiled once per load.
+     */
+    fun isPrecompiled(key: String): Boolean = compiled.containsKey(key)
 
     fun get(key: String, vararg placeholders: TagResolver): Component {
-        val raw = messages[key] ?: return Component.text(key)
-        return miniMessage.deserialize(raw, *placeholders)
+        val precompiled = compiled[key]
+        if (precompiled != null) {
+            return precompiled
+        }
+        val text = raw[key] ?: return Component.text(key)
+        return miniMessage.deserialize(text, *placeholders)
     }
 
     /**
@@ -49,5 +70,17 @@ class MessageConfig {
 
     fun actionBar(target: Player, key: String, vararg placeholders: TagResolver) {
         target.sendActionBar(get(key, *placeholders))
+    }
+
+    /**
+     * True when the text carries a tag that MiniMessage does not know, so it is
+     * a placeholder that has to be filled by a tag resolver.
+     */
+    private fun hasPlaceholder(text: String): Boolean =
+        TAG_PATTERN.findAll(text).any { !standardTags.has(it.groupValues[1]) }
+
+    private companion object {
+        /** MiniMessage tag with a plain name, for example `<remaining>`. */
+        val TAG_PATTERN = Regex("<([a-zA-Z0-9_-]+)>")
     }
 }

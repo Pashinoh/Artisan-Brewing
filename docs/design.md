@@ -1,6 +1,6 @@
 # Artisan Brewing — Design & Technical Specification
 
-**Status:** Phase 1 implemented and verified — 114 unit tests, cross-version smoke test PASS on Paper 26.1.2 / 26.2 / 26.3
+**Status:** Phase 1 implemented and verified — 127 unit tests, cross-version smoke test PASS on Paper 26.1.2 / 26.2 / 26.3
 **Baseline:** PaperMC 26.1+ (`api-version: '26.1'`), Java 25, Kotlin 2.4.21, Gradle 9.9.3
 **Spec Contract:** `openspec/specs/` is normative; this document is narrative and never overrides it
 
@@ -68,11 +68,18 @@ load recipes with a prefix-sharing ingredient list (including identical lists), 
 exists whose ingredients are prefixed by `(collected_ingredient + material)`. The **global ingredient
 pool** is the union of the ingredient materials of the *accepted* recipes, computed once when
 `recipes.yml` loads. Materials outside that pool are **foreign**: they are rejected with
-`ingredient-rejected`, are **not** consumed, and never ruin a running `INFUSING` or `BREWING` session.
-Only a pool ingredient that fails the prefix match is consumed and moves the session to `RUINED`.
-Accepted ingredients are consumed one from the player's hand, rotate
-`BLOCK_BUBBLE_COLUMN_UPWARDS_AMBIENT`, and return their crafting remainder (the glass bottle of a honey
-bottle) to the inventory, or drop it at the player when the inventory is full.
+`action.ingredient-rejected`, are **not** consumed, and never ruin a running `INFUSING` or `BREWING`
+session. Only a pool ingredient that fails the prefix match is consumed and moves the session to
+`RUINED`. Accepted ingredients are consumed one from the player's hand and return their crafting
+remainder (the glass bottle of a honey bottle) to the inventory, or drop it at the player when the
+inventory is full.
+
+**Ruined and burnt batches refuse ingredients.** Before the registry is consulted at all, the active
+session is checked. A `RUINED` session and a `BREWING` session whose effective time passed
+`ideal + effectiveWindow` — the burnt band — both refuse the insertion: the item **stays in the
+player's hand**, the session does not change, no second `BrewRuinedEvent` is published, and the Action
+Bar shows `action.ruined-locked` together with a soft `BLOCK_FIRE_EXTINGUISH` at volume `0.25`. The
+policy lives in `BrewContext.rejectsIngredients`, so it is unit-tested without a running server.
 
 **Anti-double-click.** `BrewContext` remembers the timestamp of the last accepted ingredient input.
 An input on the same cauldron within **250 ms** of that timestamp is ignored, so a mouse bounce cannot
@@ -88,14 +95,14 @@ session state:
 
 | State | Answer |
 | :--- | :--- |
-| no session | `SPLASH` particles + warm water sound + `station-ready`; without a heat source, `station-unheated` / `station-no-heat` |
+| no session | `SPLASH` particles + warm water sound + `inspect.ready`; without a heat source, `inspect.unheated` / `inspect.no-heat` |
 | `INFUSING` | Off-hand **resonance**: the off-hand item is tested against `collected + offHand` with `RecipeRegistry.isValidPrefix`, which never touches the session. A match plays `WAX_ON` + `HAPPY_VILLAGER` particles with a bubble sound at pitch `1.5`; a mismatch plays `SMOKE` with `BLOCK_FIRE_EXTINGUISH` at volume `0.3`, pitch `1.6`. An empty off hand reports the candidate count |
 | `BREWING` | **Stir**: the liquid-color swirl at the water surface, `ENTITY_GENERIC_SWIM` at volume `0.3`, and the non-numeric tier bar |
-| `RUINED` | Dark smoke plus `ruined-clear-hint`, pointing at the empty `BUCKET` |
+| `RUINED` | Dark smoke plus `inspect.ruined-clear-hint`, pointing at the empty `BUCKET` |
 
 **Water potion.** A `POTION` whose base potion type is `WATER`, `MUNDANE`, `THICK`, or `AWKWARD` is
-refused with `refill-blocked` before any recipe evaluation, unless `POTION` is itself declared as an
-ingredient in the global pool.
+refused with `action.refill-blocked` before any recipe evaluation, unless `POTION` is itself declared as
+an ingredient in the global pool.
 
 **Harvesting — graduated.** `GLASS_BOTTLE` on a `BREWING` or `RUINED` session gives one potion item and
 consumes the bottle, but it removes **one water level** instead of emptying the cauldron. A full cauldron
@@ -107,14 +114,17 @@ consuming the bottle and **without** changing state.
 
 **Minimum steep threshold.** A `BREWING` session cannot be harvested before `min-steep-ratio` (default
 `0.5`) of the recipe's ideal time has passed. The refusal consumes nothing, changes nothing, and shows
-`harvest-too-early` in the Action Bar together with the seconds still to wait.
+`action.too-early` in the Action Bar together with the seconds still to wait.
 
 **Cancellation.** Breaking the cauldron, breaking the heat source, empty `BUCKET` on a cauldron with
 an active session, or the heat source going out cancels the session. Ingredients already entered
 remain consumed. Feedback: `SMOKE` particles and `BLOCK_FIRE_EXTINGUISH` sound. The empty `BUCKET` is
 the single-action way to cancel **and clear** a batch: it cancels the session, removes it from the
-registry, and empties the cauldron to `Material.CAULDRON` in one click. A `WATER_BUCKET` cannot refill
-a cauldron that has an active session — the interaction is cancelled and `refill-blocked` is shown.
+registry, and empties the cauldron to `Material.CAULDRON` in one click. The bucket itself **stays
+empty** — infused or burnt brew water cannot be reclaimed as clean water — and the dump is answered
+with `ITEM_BUCKET_EMPTY` + `BLOCK_FIRE_EXTINGUISH` at volume `0.4` and the Action Bar notice
+`action.batch-dumped`. A `WATER_BUCKET` cannot refill a cauldron that has an active session — the
+interaction is cancelled and `action.refill-blocked` is shown.
 (`Material.WATER_BOTTLE` does not exist in paper-api 26.1, so only the bucket is covered.)
 
 **Chunk unload.** `BrewContext` **is not removed** when the chunk is unloaded: the entry only
@@ -128,11 +138,11 @@ who started (`brewer_uuid` and `brewer_name` on the payload).
 
 **Cauldron cap per chunk.** The number of active sessions per chunk is limited by
 `max-active-cauldrons-per-chunk` (default 16). New sessions exceeding the limit are rejected
-**without** consuming ingredients; the player gets message `cauldron-limit`.
+**without** consuming ingredients; the player gets message `system.cauldron-limit`.
 
 **Aroma check.** Right-clicking an `INFUSING` cauldron with an **empty main hand** is a read-only
 question. Nothing is consumed and nothing changes. The Action Bar reports how many recipes still match
-the collected ingredients (`aroma-check-match` / `aroma-check-mismatch`) and whether the item in the
+the collected ingredients (`inspect.aroma-match` / `inspect.aroma-mismatch`) and whether the item in the
 **off hand** is a valid next ingredient for one of them.
 
 **Crosshair-targeted status.** The Action Bar status line belongs to the cauldron the player is looking
@@ -140,9 +150,17 @@ at, not to every cauldron nearby. `CauldronVisualTask` resolves `player.getTarge
 player per tick and only renders the status of the cauldron that block points at. Particles and the
 single peak chime stay radius-scoped, because they are diegetic.
 
-**Zero chat spam.** `station-active`, `ingredient-accepted`, and `recipe-locked` moved from chat to the
-Action Bar. Chat keeps only what a player must not miss: `cauldron-limit`, `no-permission`, the
-`/brew reload` result, and the failure notices.
+**Blind guessing.** Accepting an ingredient and locking a recipe show **no text at all**. The player
+reads the machine instead: an accepted ingredient splashes (`ENTITY_GENERIC_SPLASH`, volume `0.35`,
+pitch `1.1 + 0.15 × collected ingredients`), two `BUBBLE_POP` particles rise from the surface, and the
+liquid color changes. A locked recipe answers with a low simmer
+(`BLOCK_BUBBLE_COLUMN_WHIRLPOOL_AMBIENT`, volume `0.45`, pitch `0.85`). The text keys
+`ingredient-accepted` and `recipe-locked` no longer exist.
+
+**Zero chat spam.** Chat keeps only what a player must not miss: `system.cauldron-limit`,
+`system.no-permission`, the `/brew reload` result, and the failure notices. Everything the player can
+read off the machine itself — ingredient accepted, recipe locked, station state — is either a sound or
+an Action Bar line.
 
 **Session persistence.** On `onDisable()` the plugin writes the active `INFUSING` and `BREWING` sessions
 to `plugins/ArtisanBrewing/active-sessions.json` (schema `v: 1`), recording the world UUID, the block
@@ -183,10 +201,10 @@ $$
 
 | Phase | Condition | Indicator |
 | :--- | :--- | :--- |
-| Not steep enough | `effective < min-steep-ratio × ideal` | `Particle.CLOUD` (white smoke) |
-| Not ripe | `min-steep-ratio × ideal ≤ effective < ideal` | `Particle.CLOUD` (white smoke) |
-| Ripe window | `ideal ≤ effective ≤ ideal + effective window` | `Particle.HAPPY_VILLAGER` + `BLOCK_NOTE_BLOCK_CHIME` **once** when the window is first reached |
-| Too late / ruined | `effective > ideal + effective window` or `RUINED` | `Particle.SMOKE` (black smoke) |
+| Not steep enough | `effective < min-steep-ratio × ideal` | Pale `ENTITY_EFFECT` surface + 1 `BUBBLE_POP` |
+| Not ripe | `min-steep-ratio × ideal ≤ effective < ideal` | Pale `ENTITY_EFFECT` surface + 1 `BUBBLE_POP` |
+| Ripe window | `ideal ≤ effective ≤ ideal + effective window` | Saturated `ENTITY_EFFECT` + `HAPPY_VILLAGER`, with `BLOCK_NOTE_BLOCK_CHIME` and a burst of 4 `HAPPY_VILLAGER` **once** when the window is first reached, then one `HAPPY_VILLAGER` every 20 ticks |
+| Too late / ruined | `effective > ideal + effective window` or `RUINED` | Murky `ENTITY_EFFECT` surface + 1 `SMOKE` wisp every 30 ticks |
 
 Sound and particles are only sent to players within `visual-radius-blocks` (default 24).
 
@@ -198,11 +216,23 @@ not as a number. All color math lives in the pure `SensoryCues` object:
 | `INFUSING` | Average of the colors of the recipes that still match |
 | `BREWING`, raw or weak | Recipe color blended **50% toward white** (pale) |
 | `BREWING`, ripe | The **full** recipe color, plus `HAPPY_VILLAGER` particles |
-| `BURNT` / `RUINED` | Murky brown `#4A3B2C` with `Particle.SMOKE` |
+| `BURNT` / `RUINED` | Murky brown `#4A3B2C` |
 
-The tint is compiled once per recipe (`Recipe.dustOptions`) and cached on the session
-(`BrewContext.surfaceTint`), so the visual task allocates no `Color` or `DustOptions` per tick. The
-surface height follows the water level via `Levelled#getLevel()`.
+The tint is cached on the session (`BrewContext.surfaceTint`), so the visual task allocates no `Color`
+per tick. The surface height follows the water level via `Levelled#getLevel()`.
+
+**Particle set per tier.** Every surface particle uses the tight offsets `0.16 / 0.02 / 0.16` and an
+extra value of at most `0.01`, so nothing bursts past the cauldron rim:
+
+| Tier | Surface particles |
+| :--- | :--- |
+| `INFUSING` / raw | `ENTITY_EFFECT` surface tint + 1 `BUBBLE_POP` — **no `CLOUD`** |
+| weak | `ENTITY_EFFECT` (50% pale) + 1 `EFFECT` wisp (`extra = 0.01`) |
+| ripe | One-time `BLOCK_NOTE_BLOCK_CHIME` + a burst of 4 `HAPPY_VILLAGER`, then saturated `ENTITY_EFFECT` + 1 `HAPPY_VILLAGER` every **20 ticks** |
+| burnt / ruined | Murky `ENTITY_EFFECT` surface + 1 `SMOKE` wisp (`extra = 0.01`) every **30 ticks** |
+
+The cadence lives in `SensoryCues.smokeDue` and `SensoryCues.artisanPulseDue`, driven by a per-session
+tick counter (`BrewContext.advanceVisualTicks`), so the rhythm survives a changed task interval.
 
 **Acoustic curve.** The bubbling tells the player how far the brew has come without a number:
 
@@ -212,14 +242,15 @@ surface height follows the water level via `Levelled#getLevel()`.
 | Weak | Linear `0.9` → `1.4` across the weak band |
 | Ripe | `1.6`, plus `BLOCK_LAVA_POP` at volume `0.4` during the final 15% of the ripe window |
 
-**Spoiler-free status.** `status.infusing` names no next ingredient and shows no `?` marker — the
+**Spoiler-free status.** `hud.infusing` names no next ingredient and shows no `?` marker — the
 player reads the state of the brew without learning the recipe. Progress is shown as a non-numeric
 bar: `▰▰▱▱▱` raw, `▰▰▰▰▱` weak, `✦ ▰▰▰▰▰ ✦` ripe, `▱▱▱▱▱` burnt.
 
-**Action Bar priority.** A transient interaction message (`harvest-too-early`, `aroma-check-*`,
-`ingredient-rejected`, stir feedback) owns the Action Bar for **1.5 seconds**. `HudPriorityLock` stores
-the hold per player under `uuid.mostSignificantBits xor uuid.leastSignificantBits` in a
-`Long2LongOpenHashMap`, so the visual task skips the status line while a transient message is alive.
+**Action Bar priority.** A transient interaction message (`action.too-early`, `inspect.aroma-*`,
+`action.ingredient-rejected`, `action.ruined-locked`, `action.batch-dumped`, stir feedback) owns the
+Action Bar for **1.5 seconds**. `HudPriorityLock` stores the hold per player under
+`uuid.mostSignificantBits xor uuid.leastSignificantBits` in a `Long2LongOpenHashMap`, so the visual
+task skips the status line while a transient message is alive.
 
 **Adaptive particle LOD.** When a chunk holds **more than 6** active cauldrons, each of them drops from
 4 surface particles to 1, so a dense café keeps its frame rate. The count comes from
@@ -343,7 +374,7 @@ src/main/kotlin/com/server/brewing/
 │   └── BrewCommand.kt                   // /brew reload (permission brewing.admin)
 ├── config/
 │   ├── BrewPayload.kt                   // versioned JSON v1 + tolerant parser
-│   ├── MessageConfig.kt                 // messages.yml → MiniMessage Component
+│   ├── MessageConfig.kt                 // messages.yml → MiniMessage, static messages compiled once
 │   ├── PluginConfig.kt                  // config.yml (interval, cap, radius, heat + window multipliers, steep ratio, precision)
 │   ├── PotionEffectSpec.kt              // potion effects + resolver Registry.EFFECT
 │   ├── Recipe.kt                        // recipe data class + prefix matching
@@ -354,7 +385,7 @@ src/main/kotlin/com/server/brewing/
 │   └── BrewRuinedEvent.kt               // lifecycle event: session ruined
 ├── state/
 │   ├── ActiveCauldronRegistry.kt        // sessions by packed position + per-chunk cap (FastUtil primitive maps)
-│   ├── BrewContext.kt                   // state, ingredients, nanotime, batch counter, flag peakAnnounced, input debounce, surface tint cache
+│   ├── BrewContext.kt                   // state, ingredients, nanotime, batch counter, flag peakAnnounced, input debounce, surface tint cache, ingredient guard, visual tick counter
 │   ├── BrewState.kt                     // INFUSING, BREWING, RUINED, HARVESTED
 │   ├── PackedBlockPos.kt                // inline value class: X/Y/Z packed into one Long
 │   ├── PackedChunkPos.kt                // inline value class: chunk X/Z packed into one Long
@@ -362,10 +393,10 @@ src/main/kotlin/com/server/brewing/
 ├── engine/
 │   ├── BeverageFactory.kt               // PotionMeta RGB, lore, PDC, tier effect plan, optional model
 │   ├── BrewStation.kt                   // WATER_CAULDRON + Levelled + heat source detection + surface height
-│   ├── ExtractionEngine.kt              // effective time, tier, score (pure, no Bukkit)
+│   ├── ExtractionEngine.kt              // effective time, tier, burnt band, score (pure, no Bukkit)
 │   ├── HeatSource.kt                    // enum heat source + default speed and window multipliers
 │   ├── QualityTier.kt                   // RAW, WEAK, ARTISAN, BURNT
-│   └── SensoryCues.kt                   // pitch curve, tier bars, liquid color blending (pure, no Bukkit state)
+│   └── SensoryCues.kt                   // pitch curve, splash pitch, particle cadence, tier bars, liquid color blending (pure, no Bukkit state)
 ├── listener/
 │   ├── CauldronInteractListener.kt      // ingredient input, aroma check, harvest, cancellation, vanilla isolation
 │   └── CauldronProtectionListener.kt    // cauldron/heat source break + fill feedback
@@ -401,10 +432,22 @@ Tests live in `src/test/kotlin/` mirroring the same package layout.
 | `plugin.yml` | `main: com.server.brewing.BrewingPlugin`, `api-version: '26.1'`, `libraries:` (Kotlin standard library, resolved by the server), command `/brew`, permission `brewing.admin` |
 | `config.yml` | `visual-task-interval-ticks: 10`, `max-active-cauldrons-per-chunk: 16`, `visual-radius-blocks: 24`, `min-steep-ratio: 0.5`, `high-precision-threshold: 95`, `high-precision-duration-multiplier: 1.25`, `heat-multipliers` (1.0 / 0.75 / 1.4), `heat-window-multipliers` (1.0 / 1.25 / 0.75) |
 | `recipes.yml` | Recipe list: `id`, `display_name`, `ingredients` (2–3), `ideal_time_seconds`, `window_seconds`, `color_hex`, `lore`, `effects` (at least two distinct effects per shipped preset), optional `item_model` / `custom_model_data` |
-| `messages.yml` | All MiniMessage: `station-active`, `station-ready`, `station-unheated`, `station-no-heat`, `ingredient-accepted`, `ingredient-rejected`, `recipe-locked`, `session-ruined`, `harvest-rejected`, `harvest-too-early`, `harvest-done`, `no-session`, `session-cancelled`, `refill-blocked`, `cauldron-limit`, `beverage.ruined-name`, `status.*`, `lore.*`, `name.precision-prefix`, `aroma-check-*`, `stir-feedback`, `ruined-clear-hint`, `usage`, `no-permission`, `reload-*` |
+| `messages.yml` | All MiniMessage in five sections: `hud.*` (status line), `inspect.*` (station answers), `action.*` (player actions), `system.*` (admin and limits), `item.*` (beverage name and lore). Placeholder-free messages are compiled into immutable components on load, so the Action Bar costs no parsing per tick |
 
 `/brew reload` reloads all three config files without a restart. Bad recipes are skipped, the error is
 logged, and the server stays running.
+
+**Message layout and compilation.** `messages.yml` is split into five sections so a key says where it
+belongs: `hud.*` for the crosshair-targeted status line, `inspect.*` for the answers an empty hand or a
+bucket fill gets, `action.*` for what a player did (rejected ingredient, refused batch, dumped batch,
+harvest), `system.*` for limits and administration, and `item.*` for the beverage name and lore. The
+old flat keys are gone, including `ingredient-accepted`, `recipe-locked`, and `station-active`.
+
+`MessageConfig` inspects every entry while loading: a text without a placeholder is deserialized once
+into an immutable `Component` and reused for every later showing, so the per-tick Action Bar update
+costs no MiniMessage parsing. A text with a placeholder — `action.too-early`, `hud.brewing`,
+`system.cauldron-limit`, `system.reload-ok`, and friends — is rendered on demand with a
+`TagResolver` for that call. A reload recompiles the whole set.
 
 ### 5.2 Verification
 
@@ -415,7 +458,7 @@ Executable coverage lives in `src/test/kotlin/com/server/brewing/`:
 
 | Layer | Command |
 | :--- | :--- |
-| Pure unit tests (JUnit 5) — extraction engine, recipe validation and matching, ingredient pool separation, input debounce, sensory pitch/color/bar cues, HUD priority lock, payload round-trip, config, session state, packed coordinates, session persistence, version detection | `.\gradlew.bat test --no-daemon` |
+| Pure unit tests (JUnit 5) — extraction engine, recipe validation and matching, ingredient pool separation, input debounce, ingredient guard on ruined and burnt batches, sensory pitch/color/bar cues, splash pitch and particle cadence, message compilation, HUD priority lock, payload round-trip, config, session state, packed coordinates, session persistence, version detection | `.\gradlew.bat test --no-daemon` |
 | Build gate — compiler warnings as errors, unused-import check, jar packaging | `.\gradlew.bat build --no-daemon` |
 | Jar audit — no shaded libraries, no `net/minecraft` references | `powershell -ExecutionPolicy Bypass -File scripts\audit-jar.ps1` |
 | Cross-version load test on Paper 26.1.2 / 26.2 / 26.3 | `powershell -ExecutionPolicy Bypass -File scripts\smoke-test.ps1` |
@@ -479,6 +522,8 @@ Gradle task covers that case and is wired into `check`.
 | `PotionMeta`: 5 methods `forRemoval=true` (`setBasePotionData`, `getBasePotionData`, `hasCustomName`, `getCustomName`, `setCustomName`), 1 deprecated plain (`setMainEffect`) | `javap -v` on paper-api 26.1.2, `Deprecated` flag + `forRemoval` attribute read per method |
 | `LivingEntity#getTargetBlockExact(int)` exists and is **not** deprecated | `javap -v` on paper-api 26.1.2 — the method carries only `@Nullable`, no `Deprecated` attribute |
 | `Material.WATER_BOTTLE` **does not exist** in paper-api 26.1.2 | `javap ... org.bukkit.Material` → no such constant; `WATER_BUCKET`, `BUCKET`, and `GLASS_BOTTLE` are present |
+| `Sound.BLOCK_BUCKET_EMPTY` **does not exist** in paper-api 26.1.2 — the bucket sound is `Sound.ITEM_BUCKET_EMPTY` | `javap ... org.bukkit.Sound` → `ITEM_BUCKET_EMPTY`, `ITEM_BUCKET_EMPTY_AXOLOTL/_FISH/_LAVA/_POWDER_SNOW/_TADPOLE`, `ITEM_BUCKET_FILL` |
+| `Particle.BUBBLE_POP`, `Particle.EFFECT`, `Particle.ENTITY_EFFECT`, `Particle.HAPPY_VILLAGER`, `Particle.SMOKE` exist in paper-api 26.1.2 | `javap ... org.bukkit.Particle` |
 | `it.unimi.dsi:fastutil:8.5.18` is a compile-scope dependency of paper-api and is present in the Paper runtime library folder | `gradlew dependencies --configuration compileClasspath`; `<run-dir>\libraries\it\unimi\dsi\fastutil\8.5.18\fastutil-8.5.18.jar` |
 
 ### A.3 New release policy

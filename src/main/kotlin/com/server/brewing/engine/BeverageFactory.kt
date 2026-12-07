@@ -58,21 +58,26 @@ class BeverageFactory(messages: MessageConfig) {
         meta.setBasePotionType(PotionType.WATER)
         meta.setColor(colorFor(recipe, tier))
         val name = messages.render(recipe.displayName)
-        meta.displayName(if (highPrecision) messages.get("name.precision-prefix").append(name) else name)
+        val displayName = if (highPrecision) {
+            messages.get("item.precision-prefix").append(name)
+        } else {
+            name
+        }
+        meta.displayName(displayName)
 
         val lore = mutableListOf<Component>()
         for (line in recipe.lore) {
             lore.add(messages.render(line))
         }
-        lore.add(messages.get("lore.tier", Placeholder.unparsed("tier", tier.name)))
-        lore.add(messages.get("lore.score", Placeholder.unparsed("score", score.toString())))
+        lore.add(messages.get("item.lore.tier", Placeholder.unparsed("tier", tier.name)))
+        lore.add(messages.get("item.lore.score", Placeholder.unparsed("score", score.toString())))
         if (tier == QualityTier.ARTISAN) {
-            lore.add(messages.get("lore.brewer", Placeholder.unparsed("brewer", brewer.name)))
+            lore.add(messages.get("item.lore.brewer", Placeholder.unparsed("brewer", brewer.name)))
         }
         if (highPrecision) {
-            lore.add(messages.get("lore.precision"))
+            lore.add(messages.get("item.lore.precision"))
         }
-        lore.add(messages.get("lore.heat", Placeholder.unparsed("heat", heat.name)))
+        lore.add(messages.get("item.lore.heat", Placeholder.unparsed("heat", heat.name)))
         meta.lore(lore)
         meta.setEnchantmentGlintOverride(tier == QualityTier.ARTISAN)
         applyVisualOverrides(meta, recipe)
@@ -98,12 +103,12 @@ class BeverageFactory(messages: MessageConfig) {
         val meta = item.itemMeta as PotionMeta
         meta.setBasePotionType(PotionType.WATER)
         meta.setColor(BURNT_COLOR)
-        meta.displayName(messages.get("beverage.ruined-name"))
+        meta.displayName(messages.get("item.ruined-name"))
         meta.lore(
             listOf(
-                messages.get("lore.tier", Placeholder.unparsed("tier", QualityTier.BURNT.name)),
-                messages.get("lore.score", Placeholder.unparsed("score", "0")),
-                messages.get("lore.brewer", Placeholder.unparsed("brewer", brewer.name))
+                messages.get("item.lore.tier", Placeholder.unparsed("tier", QualityTier.BURNT.name)),
+                messages.get("item.lore.score", Placeholder.unparsed("score", "0")),
+                messages.get("item.lore.brewer", Placeholder.unparsed("brewer", brewer.name))
             )
         )
         meta.setEnchantmentGlintOverride(false)
