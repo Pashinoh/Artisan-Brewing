@@ -110,6 +110,16 @@ class BeverageFactoryTest {
 
         assertEquals(1, plan.size)
         assertEquals("NAUSEA", plan[0].type)
+        assertEquals(300, plan[0].durationTicks)
+    }
+
+    @Test
+    fun rawTierPlanCarriesNauseaFor300Ticks() {
+        val plan = BeverageFactory.effectPlan(recipe(), QualityTier.RAW, 1.0)
+
+        assertEquals(1, plan.size)
+        assertEquals("NAUSEA", plan[0].type)
+        assertEquals(300, plan[0].durationTicks)
     }
 
     @Test
@@ -149,6 +159,10 @@ class BeverageFactoryTest {
         assertEquals("Artisan • 87/100", plainText(lore[2]))
         assertEquals("Heat: Campfire", plainText(lore[3]))
         assertEquals("Brewed by TestBrewer", plainText(lore[4]))
+        // Quality, heat, and brewer lines should not be italic
+        assertFalse(lore[2].hasDecoration(TextDecoration.ITALIC))
+        assertFalse(lore[3].hasDecoration(TextDecoration.ITALIC))
+        assertFalse(lore[4].hasDecoration(TextDecoration.ITALIC))
     }
 
     @Test

@@ -377,17 +377,10 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
                 )
             }
             if (tier == QualityTier.RAW) {
-                // The brew is still simmering, so the extraction attempt is cancelled.
-                val remaining = ExtractionEngine.secondsUntilWeak(
-                    effective,
-                    recipe.idealTimeSeconds,
-                    config.minSteepRatio
-                )
-                feedback(
-                    player,
-                    "feedback.too-early",
-                    Placeholder.unparsed("remaining", remaining.toString())
-                )
+                // The brew is still simmering, so the extraction attempt is
+                // cancelled. The word carries no countdown, so the player has
+                // to read the brew itself.
+                feedback(player, "feedback.too-early")
                 return
             }
             score = ExtractionEngine.score(effective, recipe.idealTimeSeconds)

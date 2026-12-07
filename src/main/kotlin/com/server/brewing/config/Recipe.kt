@@ -2,6 +2,7 @@ package com.server.brewing.config
 
 import org.bukkit.Color
 import org.bukkit.Material
+import org.bukkit.Particle
 
 /**
  * One recipe loaded from `recipes.yml`.
@@ -18,6 +19,14 @@ data class Recipe(
     val itemModel: String?,
     val customModelData: Int?
 ) {
+
+    /**
+     * Particle data of the effect wisp, built once with the recipe.
+     *
+     * The artisan tint is the recipe color itself, so the wisp of a ripe brew
+     * reuses this object instead of building one per tick.
+     */
+    val spell: Particle.Spell = Particle.Spell(color, 1.0f)
 
     companion object {
         /** Minimum ingredient count per recipe. */

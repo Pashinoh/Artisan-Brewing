@@ -105,14 +105,14 @@ The system SHALL assess harvest results as `RAW` below the minimum steep thresho
 
 #### Scenario: Harvested after the ripening window
 - **WHEN** a player harvests a session with effective extraction time past the ripening window
-- **THEN** the system produces a `BURNT` tier item with murky brown liquid color and nausea effect for 3 seconds
+- **THEN** the system produces a `BURNT` tier item with murky brown liquid color and nausea effect for 15 seconds
 
 #### Scenario: A ruined session yields BURNT
 - **WHEN** a player harvests the session in state `RUINED`
 - **THEN** the system produces a `BURNT` tier item and score recorded on payload
 
 ### Requirement: The item lore tells the story of the brew
-The lore of a harvested bottle SHALL show the recipe flavor text in italic gray, then a blank line, then one merged line with the tier name, the score out of 100, and the precision bonus, then the heat source in title case, then the brewer name. The lore SHALL NOT show a second count, and the score SHALL be resolved as a number instead of a raw tag.
+The lore of a harvested bottle SHALL show the recipe flavor text in italic gray, then a blank line, then one merged line with the tier name, the score out of 100, and the precision bonus, then the heat source in title case, then the brewer name. The statistic lines SHALL carry no italic decoration. The lore SHALL NOT show a second count, and the score SHALL be resolved as a number instead of a raw tag.
 
 #### Scenario: The lore has five lines
 - **WHEN** a bottle is harvested from a session with a locked recipe
@@ -125,6 +125,10 @@ The lore of a harvested bottle SHALL show the recipe flavor text in italic gray,
 #### Scenario: The lore carries no countdown
 - **WHEN** a bottle is harvested
 - **THEN** no line of its lore shows a remaining time in seconds
+
+#### Scenario: The statistic lines are not italic
+- **WHEN** a bottle is harvested
+- **THEN** the quality, heat, and brewer lines carry no italic decoration, while the flavor text stays italic
 
 ### Requirement: Harvesting with a glass bottle
 The system SHALL give one beverage item to the player who harvests the session with a `GLASS_BOTTLE` on the same cauldron and SHALL consume that bottle. Each harvest SHALL remove exactly one water level, so a cauldron at level 3 yields up to three bottles in sequence while the extraction clock keeps running, and a level 1 or 2 cauldron yields exactly the number of bottles its remaining levels allow. The system SHALL remove the session from the registry when the water level reaches 0.
@@ -282,19 +286,23 @@ The system SHALL ignore an ingredient input on the same cauldron that arrives wi
 - **THEN** the system consumes only the first ingredient and keeps the session state
 
 ### Requirement: The status line never spoils the recipe
-The system SHALL keep the infusion status line free of the next ingredient name, free of any unknown-value marker, and free of any progress bar. While the brew is still simmering it SHALL show `Simmering` with the whole seconds left before the minimum steep threshold. From that threshold on, every tier SHALL show the same neutral `Brewing • Ready to bottle` word without any second count, so the ripe moment has to be guessed. A ruined session SHALL show `Ruined`.
+The system SHALL keep the status line free of the next ingredient name, of any unknown-value marker, and of any progress bar. While the brew is still simmering it SHALL show `Simmering` with the whole seconds left before the minimum steep threshold, only in the Action Bar of a player who looks at that cauldron. From that threshold up to the ripe tier it SHALL show the neutral `Brewing • Ready to bottle` word without a second count. A burnt or ruined session SHALL show `Ruined • Burnt`.
 
 #### Scenario: The infusion status carries no ingredient name
 - **WHEN** the infusion status line is shown
 - **THEN** it names no next ingredient and shows no unknown-value marker
 
 #### Scenario: The simmering brew counts down
-- **WHEN** the brew is still below the minimum steep threshold
-- **THEN** the status line shows `Simmering` with the whole seconds left until that threshold
+- **WHEN** the brew is still below the minimum steep threshold and a player looks at the cauldron
+- **THEN** the Action Bar of that player shows `Simmering` with the whole seconds left until that threshold
 
 #### Scenario: The mature brew shows one neutral word
-- **WHEN** the brew reaches the minimum steep threshold, whether it is weak, ripe, or burnt
+- **WHEN** the brew reaches the minimum steep threshold, whether it is weak or ripe
 - **THEN** the status line shows the same `Ready to bottle` word and no second count
+
+#### Scenario: A burnt brew says so
+- **WHEN** the brew burned through its ripening window or the session is ruined
+- **THEN** the status line shows `Ruined • Burnt` and no second count
 
 ### Requirement: The liquid surface carries the brew color
 The system SHALL color the liquid surface of the cauldron from the session: while infusing, a blend of the colors of the recipes that still match; while brewing and not yet ripe, the recipe color blended halfway to white; at the ripe tier, the full recipe color; and while ruined or burnt, the murky brown `#4A3B2C`. The color SHALL be cached per session instead of being built every tick, and SHALL be shown with an entity effect particle.
@@ -310,6 +318,17 @@ The system SHALL color the liquid surface of the cauldron from the session: whil
 #### Scenario: A burnt brew shows murky brown
 - **WHEN** a session is burnt or ruined
 - **THEN** the liquid surface shows the murky brown `#4A3B2C` and a thinned smoke wisp
+
+### Requirement: The effect wisp carries its particle data
+The system SHALL spawn the effect wisp with the `Particle.Spell` data of the surface color. That particle data SHALL be built once with the color, on the recipe for the ripe tint and on the cached surface tint of the session, so the visual task allocates no particle data per tick.
+
+#### Scenario: The wisp carries the surface color
+- **WHEN** a weak brew shows its effect wisp
+- **THEN** the wisp is spawned with the particle data of the pale surface color
+
+#### Scenario: The particle data is not rebuilt per tick
+- **WHEN** the visual task shows the same surface tint again
+- **THEN** it reuses the particle data that was built with that tint
 
 ### Requirement: The bubbling follows the ripeness
 The system SHALL play the bubble column sound with a pitch of 0.6 while the brew is raw, a pitch rising linearly from 0.9 to 1.4 while the brew is weak, and a pitch of 1.6 at the ripe tier, and SHALL add a lava pop sound during the last 15% of the ripe window.
@@ -339,6 +358,29 @@ The system SHALL track every `WATER_CAULDRON` with a water level of at least one
 #### Scenario: A stale idle entry is dropped
 - **WHEN** an idle cauldron loses its water, its heat, or its cauldron
 - **THEN** the system drops it from the idle tracking and stops bubbling on it
+
+#### Scenario: A scooped idle cauldron stops bubbling
+- **WHEN** a player takes the water out of an idle heated cauldron until it is empty
+- **THEN** the system drops that cauldron from the idle tracking and stops bubbling on it
+
+### Requirement: Hot cauldrons scald the players who stand in them
+The system SHALL check, inside its visual task loop, whether a player stands inside the water or on the lip of a heated cauldron. Such a player SHALL take one point of damage, SHALL hear the fire extinguish sound at volume 0.2 and pitch 1.8, and SHALL see one bubble pop. A sneaking player, a player with fire resistance, a player whose boots carry frost walker, and a player in creative or spectator mode SHALL be spared.
+
+#### Scenario: Standing in the brew scalds
+- **WHEN** a player stands inside the water of a cauldron above an active heat source
+- **THEN** the player takes damage, hears the fire extinguish sound, and sees one bubble pop
+
+#### Scenario: The lip of the cauldron scalds
+- **WHEN** a player stands on the lip of a cauldron above an active heat source
+- **THEN** the player takes damage, hears the fire extinguish sound, and sees one bubble pop
+
+#### Scenario: A protected player is spared
+- **WHEN** a player who is sneaking, fire resistant, wearing frost walker boots, or in creative or spectator mode stands in a heated cauldron
+- **THEN** the player takes no damage
+
+#### Scenario: A cold cauldron is harmless
+- **WHEN** a player stands in a water cauldron that stands above no heat source
+- **THEN** the player takes no damage
 
 ### Requirement: Crowded chunks use fewer particles
 The system SHALL reduce the surface particle count of a cauldron from four to one when more than six active cauldrons share its chunk. An idle heated cauldron in such a chunk SHALL release its bubble every 40 ticks instead of every 20 ticks, and without a sound.
@@ -382,11 +424,11 @@ The system SHALL limit the number of active brewing sessions per chunk according
 - **THEN** the system rejects the new session, does not consume ingredients, and informs the player in the Action Bar
 
 ### Requirement: Minimum steep threshold
-The system SHALL refuse to harvest a `BREWING` session whose effective extraction time is below `min-steep-ratio` multiplied by the recipe ideal time. A refused harvest SHALL NOT consume the `GLASS_BOTTLE`, SHALL NOT change the session state, SHALL NOT change the cauldron, and SHALL show a short Action Bar hint that the brew is still simmering, with the whole seconds left until that threshold. The default `min-steep-ratio` SHALL be `0.5`.
+The system SHALL refuse to harvest a `BREWING` session whose effective extraction time is below `min-steep-ratio` multiplied by the recipe ideal time. A refused harvest SHALL NOT consume the `GLASS_BOTTLE`, SHALL NOT change the session state, SHALL NOT change the cauldron, and SHALL show a short Action Bar hint that the brew is still simmering, without any second count. The default `min-steep-ratio` SHALL be `0.5`.
 
 #### Scenario: A harvest before the threshold is refused
 - **WHEN** a player uses a `GLASS_BOTTLE` on a `BREWING` cauldron whose effective extraction time is below `min-steep-ratio` multiplied by the ideal time
-- **THEN** the system refuses the harvest and shows the still simmering hint with the remaining seconds in the Action Bar
+- **THEN** the system refuses the harvest and shows the still simmering hint without any second count in the Action Bar
 
 #### Scenario: A refused harvest does not consume the bottle
 - **WHEN** a harvest is refused by the minimum steep threshold
@@ -397,7 +439,7 @@ The system SHALL refuse to harvest a `BREWING` session whose effective extractio
 - **THEN** the session stays in state `BREWING`, the extraction clock keeps running, and the cauldron water level does not change
 
 ### Requirement: Effect synergy
-The system SHALL apply only the first effect in the recipe's `effects` list for a `WEAK` tier, at 50% of the listed duration. The system SHALL apply every effect in that list for an `ARTISAN` tier, at 100% of the listed duration. A `BURNT` tier SHALL carry the nausea effect only.
+The system SHALL apply only the first effect in the recipe's `effects` list for a `WEAK` tier, at 50% of the listed duration. The system SHALL apply every effect in that list for an `ARTISAN` tier, at 100% of the listed duration. A `BURNT` tier SHALL carry the nausea effect only, for 15 seconds.
 
 #### Scenario: A weak brew carries only the first effect
 - **WHEN** a `WEAK` beverage is created from a recipe that declares more than one effect
@@ -483,11 +525,11 @@ Before evaluating an ingredient against the recipe registry, the system SHALL in
 
 #### Scenario: A spoiled batch shows the ruined status
 - **WHEN** a session is ruined
-- **THEN** the surface shows the murky brown `#4A3B2C`, a smoke wisp is released every 30 ticks, the status word is `Ruined`, and the harvest yields the burnt potion with the nausea effect
+- **THEN** the surface shows the murky brown `#4A3B2C`, a smoke wisp is released every 30 ticks, the status word is `Ruined • Burnt`, and the harvest yields the burnt potion with the nausea effect
 
-#### Scenario: A burnt batch keeps the neutral status
+#### Scenario: A burnt batch shows the ruined status
 - **WHEN** a session has burned through its ripening window
-- **THEN** the surface shows the murky brown `#4A3B2C`, a smoke wisp is released every 30 ticks, and the harvest yields the burnt potion with the nausea effect
+- **THEN** the surface shows the murky brown `#4A3B2C`, a smoke wisp is released every 30 ticks, the status word is `Ruined • Burnt`, and the harvest yields the burnt potion with the nausea effect
 
 ### Requirement: Ingredient feedback stays diegetic
 The system SHALL show no text when an ingredient is accepted and SHALL answer with the generic splash sound at a pitch of 1.1 plus 0.15 per collected ingredient, two bubble pop particles on the water surface, and an updated liquid surface color. The system SHALL show no text when a recipe locks and SHALL answer with a low bubble column simmer at volume 0.45 and pitch 0.85.

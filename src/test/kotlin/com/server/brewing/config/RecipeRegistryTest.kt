@@ -452,4 +452,28 @@ class RecipeRegistryTest {
 
         assertTrue(registry.isValidPrefix(emptyList()))
     }
+
+    @Test
+    fun recipeSpellColorMatchesRecipeColor() {
+        val registry = RecipeRegistry()
+        val result = registry.load(
+            yaml(
+                """
+                recipes:
+                  - id: tea
+                    display_name: "Tea"
+                    ingredients: [HONEY_BOTTLE, SWEET_BERRIES]
+                    ideal_time_seconds: 60
+                    window_seconds: 15
+                    color_hex: "#E0A33C"
+                """.trimIndent()
+            )
+        )
+
+        val recipe = result.recipes["tea"]!!
+        assertEquals(recipe.color.red, recipe.spell.getColor().red)
+        assertEquals(recipe.color.green, recipe.spell.getColor().green)
+        assertEquals(recipe.color.blue, recipe.spell.getColor().blue)
+        assertEquals(1.0f, recipe.spell.getPower())
+    }
 }

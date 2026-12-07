@@ -7,6 +7,7 @@ import com.server.brewing.engine.QualityTier
 import java.util.UUID
 import org.bukkit.Color
 import org.bukkit.Material
+import org.bukkit.Particle
 
 /**
  * One brewing session in memory at a single cauldron coordinates.
@@ -236,9 +237,11 @@ class BrewContext(val world: UUID, val position: PackedBlockPos) {
  * @param tier       tier of the brew, null while the session is infusing
  * @param candidates recipes that still match an infusing session
  * @param color      liquid color shown on the surface
+ * @param spell      particle data of the effect wisp, built once with the tint
  */
 data class SurfaceTint(
     val tier: QualityTier?,
     val candidates: List<Recipe>,
-    val color: Color
+    val color: Color,
+    val spell: Particle.Spell = Particle.Spell(color, 1.0f)
 )

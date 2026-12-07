@@ -1,5 +1,6 @@
 package com.server.brewing.config
 
+import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.configuration.file.YamlConfiguration
@@ -133,10 +134,42 @@ class MessageConfigTest {
         // item.lore.quality uses <score> as plugin placeholder, so NOT precompiled
         assertFalse(messageConfig.isPrecompiled("item.lore.quality"))
 
-        // Messages with placeholders are not precompiled
-        assertFalse(messageConfig.isPrecompiled("feedback.too-early"))
+        // feedback.too-early is now placeholder-free and precompiled
+        assertTrue(messageConfig.isPrecompiled("feedback.too-early"))
         assertFalse(messageConfig.isPrecompiled("feedback.cauldron-limit"))
         assertFalse(messageConfig.isPrecompiled("command.reload-ok"))
+    }
+
+    @Test
+    fun shippedMessagesRenderToExpectedPlainText() {
+        val resourceStream = MessageConfigTest::class.java.getResourceAsStream("/messages.yml")
+            ?: throw IllegalStateException("messages.yml not found on classpath")
+        val config = YamlConfiguration.loadConfiguration(resourceStream.bufferedReader())
+
+        val messageConfig = MessageConfig()
+        messageConfig.load(config)
+
+        assertEquals("Ruined • Burnt", plainText(messageConfig.get("hud.ruined")))
+        assertEquals("Brewing • Ready to bottle", plainText(messageConfig.get("hud.ready")))
+        assertEquals("Still simmering", plainText(messageConfig.get("feedback.too-early")))
+    }
+
+    @Test
+    fun hudMessagesContainNoCountdownSeconds() {
+        val resourceStream = MessageConfigTest::class.java.getResourceAsStream("/messages.yml")
+            ?: throw IllegalStateException("messages.yml not found on classpath")
+        val config = YamlConfiguration.loadConfiguration(resourceStream.bufferedReader())
+
+        val messageConfig = MessageConfig()
+        messageConfig.load(config)
+
+        val countdownPattern = Regex("""\d+\s*s""")
+        assertFalse(countdownPattern.containsMatchIn(plainText(messageConfig.get("hud.ruined"))))
+        assertFalse(countdownPattern.containsMatchIn(plainText(messageConfig.get("hud.ready"))))
+        assertFalse(countdownPattern.containsMatchIn(plainText(messageConfig.get("feedback.too-early"))))
+        // hud.simmering is the only HUD word that may carry seconds
+        val simmering = messageConfig.get("hud.simmering", Placeholder.unparsed("remaining", "5"))
+        assertTrue(countdownPattern.containsMatchIn(plainText(simmering)))
     }
 
     @Test
@@ -158,4 +191,7 @@ class MessageConfigTest {
         assertEquals("Artisan • 87/100", plain)
         assertFalse(plain.contains("<score>"))
     }
+
+    private fun plainText(component: Component): String =
+        PlainTextComponentSerializer.plainText().serialize(component)
 }

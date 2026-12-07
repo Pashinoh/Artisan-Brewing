@@ -100,6 +100,18 @@ object SensoryCues {
     /** Pitch of the tap of a glass bottle on an unfinished brew. */
     const val GLASS_TAP_PITCH = 0.7f
 
+    /** Volume of the hiss of a scalded player. */
+    const val SCALD_VOLUME = 0.2f
+
+    /** Pitch of the hiss of a scalded player. */
+    const val SCALD_PITCH = 1.8f
+
+    /** Damage of one scald tick. */
+    const val SCALD_DAMAGE = 1.0
+
+    /** Bubbles of one scald tick. */
+    const val SCALD_BUBBLE_COUNT = 1
+
     /** Offset of a surface particle on the x axis. */
     const val SURFACE_OFFSET_X = 0.16
 

@@ -1,6 +1,6 @@
 # Artisan Brewing — Design & Technical Specification
 
-**Status:** Phase 1 implemented and verified — 143 unit tests, cross-version smoke test PASS on Paper 26.1.2 / 26.2 / 26.3
+**Status:** Phase 1 implemented and verified — 160 unit tests, cross-version smoke test PASS on Paper 26.1.2 / 26.2 / 26.3
 **Baseline:** PaperMC 26.1+ (`api-version: '26.1'`), Java 25, Kotlin 2.4.21, Gradle 9.9.3
 **Spec Contract:** `openspec/specs/` is normative; this document is narrative and never overrides it
 
@@ -80,10 +80,10 @@ session is checked. A `RUINED` session and a `BREWING` session whose effective t
 **stays in the player's hand**, the session does not change, no second `BrewRuinedEvent` is
 published, and the Action Bar shows `feedback.ruined-locked` together with a soft
 `BLOCK_FIRE_EXTINGUISH` at volume `0.25`. The same predicate drives the murky `#4A3B2C` surface, the
-throttled `SMOKE` wisp, and the burnt potion, so the machine never disagrees with itself. The
-`Ruined` status word belongs to the ruined *state* only: a brew that merely burned through its
-window keeps the neutral `Ready to bottle` word, because the burnt moment is exactly what the player
-has to guess.
+throttled `SMOKE` wisp, and the burnt potion, so the machine never disagrees with itself. A ruined
+session **and** a brew that burned through its window both show `hud.ruined`
+`<red>Ruined <gray>• <dark_gray>Burnt`: the machine states the loss instead of pretending the batch
+is still drinkable.
 
 **Anti-double-click.** `BrewContext` remembers the timestamp of the last accepted ingredient input.
 An input on the same cauldron within **250 ms** of that timestamp is ignored, so a mouse bounce cannot
@@ -124,7 +124,9 @@ counts up from `1` for every session, whatever water level the cauldron started 
 
 **Minimum steep threshold.** A `BREWING` session cannot be harvested before `min-steep-ratio` (default
 `0.5`) of the recipe's ideal time has passed. The refusal consumes nothing, changes nothing, and shows
-`feedback.too-early` in the Action Bar together with the seconds still to wait.
+`feedback.too-early` in the Action Bar. That hint reads `<#F16D34>Still simmering` and carries **no**
+second count: the countdown lives on the status line of the player who is looking at the cauldron, so
+the refusal itself never spoils the timing.
 
 **Cancellation.** Breaking the cauldron, breaking the heat source, empty `BUCKET` on a cauldron with
 an active session, or the heat source going out cancels the session. Ingredients already entered
@@ -161,9 +163,21 @@ exists (`INFUSING`, `BREWING`, `RUINED`): the bucket dumps the batch and the bot
 `CauldronLevelChangeEvent`, by `BlockPlaceEvent` and `BlockIgniteEvent` when a heat source appears
 under a cauldron, by the end of a session that leaves water behind, and lazily by the first empty-hand
 touch. It is **self healing**: the visual task drops an entry whose water emptied, whose heat died, or
-whose cauldron broke. An idle station releases one `BUBBLE_POP` and a quiet
+whose cauldron broke, and `CauldronLevelChangeEvent` drops it as soon as the last water level is
+taken out with a bucket. An idle station releases one `BUBBLE_POP` and a quiet
 `BLOCK_BUBBLE_COLUMN_UPWARDS_AMBIENT` (volume `0.15`, pitch `0.7`) every 20 ticks for the players in
 range.
+
+**Scalding.** A heated cauldron hurts the player who stands in it. The check runs inside the visual
+task loop — one block lookup per player per tick, no `PlayerMoveEvent` — and asks whether the feet
+are inside the water or on the lip of the cauldron: `BrewStation.scaldsFeet(baseY, feetY)` accepts
+everything from the bottom of the block up to `baseY + 1.0 − 0.1`, the lip of the rim. A caught player
+takes `1.0` damage, hears `BLOCK_FIRE_EXTINGUISH` at volume `0.2` and pitch `1.8`, and sees one
+`BUBBLE_POP`. Four kinds of player are spared by `BrewStation.takesScald`: a **sneaking** player, a
+player with **fire resistance**, a player whose **boots carry frost walker**, and a player in
+**creative** or **spectator** mode. The damage is applied once per visual task tick, so with the
+default 10-tick interval a player who stays in the brew loses 4 health per second — stepping out is
+the only way out.
 
 **Crosshair-targeted status.** The Action Bar status line belongs to the cauldron the player is looking
 at, not to every cauldron nearby. `CauldronVisualTask` resolves `player.getTargetBlockExact(5)` once per
@@ -239,7 +253,9 @@ not as a number. All color math lives in the pure `SensoryCues` object:
 | `BURNT` / `RUINED` | Murky brown `#4A3B2C` |
 
 The tint is cached on the session (`BrewContext.surfaceTint`), so the visual task allocates no `Color`
-per tick. The surface height follows the water level via `Levelled#getLevel()`.
+per tick. The tint carries its `Particle.Spell` as well, built once with the color, and the recipe
+carries its own `spell` for the ripe tint whose color is the recipe color. The surface height follows
+the water level via `Levelled#getLevel()`.
 
 **Particle set per tier.** Every surface particle uses the tight offsets `0.16 / 0.02 / 0.16`, so nothing
 bursts past the cauldron rim:
@@ -253,7 +269,9 @@ bursts past the cauldron rim:
 
 `Particle.EFFECT` carries a `Particle.Spell`, so the wisp wears the color of the brew; Paper rejects the
 call with `missing required data class org.bukkit.Particle$Spell` when that data is missing or has the
-wrong type. `Particle.ENTITY_EFFECT` carries a plain `org.bukkit.Color`.
+wrong type. `Particle.ENTITY_EFFECT` carries a plain `org.bukkit.Color`. The `Spell` of the wisp is
+built once — on the recipe for the ripe tint, on the cached session tint otherwise — so the 10-tick
+loop never allocates particle data.
 
 The cadence lives in `SensoryCues.smokeDue` and `SensoryCues.artisanPulseDue`, driven by a per-session
 tick counter (`BrewContext.advanceVisualTicks`), so the rhythm survives a changed task interval.
@@ -269,12 +287,14 @@ tick counter (`BrewContext.advanceVisualTicks`), so the rhythm survives a change
 **Blind timing.** The status never names the next ingredient, shows no `?` marker, and carries no bar.
 While the brew is still simmering it counts down: `hud.simmering` is
 `<#F16D34>Simmering <gray>(<remaining>s)`, where `<remaining>` is the whole seconds left until the
-minimum steep threshold. From that threshold on, **every** tier — weak, ripe, and burnt — shows the same
-neutral `hud.ready` `<#F16D34>Brewing <gray>• <white>Ready to bottle`, so the ripe moment has to be read
-from the liquid color, the bubble pitch, and the particles instead of from the Action Bar. A ruined
-session still shows `hud.ruined` `<dark_red>Ruined</dark_red>`. Only `hud.infusing`, `hud.ready`, and
-`hud.ruined` are placeholder-free, so they are compiled once; `hud.simmering` is rendered per tick
-because its countdown changes.
+minimum steep threshold. That countdown is shown **only** in the Action Bar of a player whose crosshair
+targets that cauldron, so a player who walks past never learns the timing of a brew they are not
+looking at. From the minimum steep threshold up to the ripe tier every tier — weak and ripe — shows
+the same neutral `hud.ready` `<#F16D34>Brewing <gray>• <white>Ready to bottle`, so the ripe moment
+has to be read from the liquid color, the bubble pitch, and the particles instead of from the Action
+Bar. A burnt or ruined session shows `hud.ruined` `<red>Ruined <gray>• <dark_gray>Burnt`. Only
+`hud.infusing`, `hud.ready`, `hud.ruined`, and `feedback.too-early` are placeholder-free, so they are
+compiled once; `hud.simmering` is rendered per tick because its countdown changes.
 
 **Action Bar priority.** A transient interaction message (`feedback.too-early`, `feedback.refill-blocked`,
 `feedback.batch-dumped`, `feedback.ruined-locked`, `feedback.cauldron-limit`) owns the
@@ -301,7 +321,7 @@ When harvesting with `GLASS_BOTTLE` on a `BREWING` or `RUINED` state:
 | `RAW` | `effective < min-steep-ratio × ideal` | Never produces an item — the harvest is refused before the tier is built |
 | `WEAK` | `min-steep-ratio × ideal ≤ effective < ideal` | **First** recipe effect only, duration 50%, liquid color blended 50% to white (pale) |
 | `ARTISAN` | `ideal ≤ effective ≤ ideal + effective window` | **Every** recipe effect, duration 100%, full color, glint `setEnchantmentGlintOverride(true)` |
-| `BURNT` | `effective > ideal + effective window` or `RUINED` | Color `#4A3B2C`, effect `NAUSEA` 60 ticks (3 seconds) |
+| `BURNT` | `effective > ideal + effective window` or `RUINED` | Color `#4A3B2C`, effect `NAUSEA` 300 ticks (15 seconds) |
 
 **Item lore.** The lore of a finished bottle tells the story in five lines: the recipe flavor text in
 italic gray, a blank line, one merged line with the tier name, the score, and the precision bonus, the
@@ -437,7 +457,7 @@ src/main/kotlin/com/server/brewing/
 │   └── SessionPersistence.kt            // active-sessions.json write + consume-on-load read
 ├── engine/
 │   ├── BeverageFactory.kt               // PotionMeta RGB, lore, PDC, tier effect plan, optional model
-│   ├── BrewStation.kt                   // WATER_CAULDRON + Levelled + heat source detection + surface height
+│   ├── BrewStation.kt                   // WATER_CAULDRON + Levelled + heat source detection + surface height + scald geometry
 │   ├── ExtractionEngine.kt              // effective time, tier, burnt band, score (pure, no Bukkit)
 │   ├── HeatSource.kt                    // enum heat source + default speed and window multipliers
 │   ├── QualityTier.kt                   // RAW, WEAK, ARTISAN, BURNT
@@ -446,7 +466,7 @@ src/main/kotlin/com/server/brewing/
 │   ├── CauldronInteractListener.kt      // ingredient input, touch, harvest, cancellation, clean water reclaim, vanilla isolation
 │   └── CauldronProtectionListener.kt    // cauldron/heat source break + idle station tracking
 └── task/
-    ├── CauldronVisualTask.kt            // particles/audio, idle bubbles, crosshair-targeted status word, consistency sweep
+    ├── CauldronVisualTask.kt            // particles/audio, idle bubbles, crosshair-targeted status word, scalding, consistency sweep
     └── HudPriorityLock.kt               // Action Bar priority hold per player (FastUtil primitive map)
 ```
 
@@ -491,9 +511,9 @@ machine says everything else with sound and particles.
 
 `MessageConfig` inspects every entry while loading: a text without a placeholder is deserialized once
 into an immutable `Component` and reused for every later showing, so the per-tick Action Bar update
-costs no MiniMessage parsing. A text with a placeholder — `hud.simmering`, `feedback.too-early`,
-`feedback.cauldron-limit`, `command.reload-ok`, and friends — is rendered on demand with a
-`TagResolver` for that call. A reload recompiles the whole set.
+costs no MiniMessage parsing. A text with a placeholder — `hud.simmering`, `feedback.cauldron-limit`,
+`command.reload-ok`, and friends — is rendered on demand with a `TagResolver` for that call. A reload
+recompiles the whole set.
 
 ### 5.2 Verification
 
@@ -504,14 +524,15 @@ Executable coverage lives in `src/test/kotlin/com/server/brewing/`:
 
 | Layer | Command |
 | :--- | :--- |
-| Pure unit tests (JUnit 5) — extraction engine, recipe validation and matching, ingredient pool separation, input debounce, the unified spoiled state on ruined and burnt batches, idle cauldron tracking, sequential batch index on partial cauldrons, sensory pitch/color/cadence cues, splash pitch and particle geometry, message compilation and the four-section layout, HUD priority lock, payload round-trip, config, session state, packed coordinates, session persistence, version detection | `.\gradlew.bat test --no-daemon` |
+| Pure unit tests (JUnit 5) — extraction engine, recipe validation and matching, ingredient pool separation, input debounce, the unified spoiled state on ruined and burnt batches, idle cauldron tracking, sequential batch index on partial cauldrons, sensory pitch/color/cadence cues, splash pitch and particle geometry, the scald geometry and the spared players, the nausea duration of a burnt brew, the cached particle data, message compilation and the four-section layout, HUD priority lock, payload round-trip, config, session state, packed coordinates, session persistence, version detection | `.\gradlew.bat test --no-daemon` |
 | Build gate — compiler warnings as errors, unused-import check, jar packaging | `.\gradlew.bat build --no-daemon` |
 | Jar audit — no shaded libraries, no `net/minecraft` references | `powershell -ExecutionPolicy Bypass -File scripts\audit-jar.ps1` |
 | Cross-version load test on Paper 26.1.2 / 26.2 / 26.3 | `powershell -ExecutionPolicy Bypass -File scripts\smoke-test.ps1` |
 
 Gameplay behavior that cannot be asserted from a unit test — the ruin path, the graduated harvest path,
-the clean water reclaim, the idle bubbles, the single peak chime, the simmering countdown, and the
-crosshair-targeted status word — is verified manually on a local Paper 26.1.2 server (`gradlew runServer`).
+the clean water reclaim, the idle bubbles, the single peak chime, the simmering countdown, the
+crosshair-targeted status word, and the scalding of a player who stands in the brew — is verified
+manually on a local Paper 26.1.2 server (`gradlew runServer`).
 
 ---
 
@@ -572,6 +593,9 @@ Gradle task covers that case and is wired into `check`.
 | `Particle.BUBBLE_POP`, `Particle.EFFECT`, `Particle.ENTITY_EFFECT`, `Particle.HAPPY_VILLAGER`, `Particle.SMOKE`, `Particle.SPLASH` exist in paper-api 26.1.2 | `javap ... org.bukkit.Particle` |
 | `Particle.EFFECT` and `Particle.INSTANT_EFFECT` carry a `Particle$Spell` data object, `Particle.ENTITY_EFFECT` carries an `org.bukkit.Color`, and `Particle.Spell(Color, float)` is public | `javap -p` on paper-api 26.1.2 and a probe that printed `Particle#getDataType()`; `javap -c` on `org.bukkit.craftbukkit.CraftParticle` of the Paper 26.1.2 server jar shows `missing required data %s` when the data is null or of the wrong type |
 | `Sound.BLOCK_GLASS_HIT`, `Sound.ENTITY_GENERIC_SWIM`, `Sound.BLOCK_BUBBLE_COLUMN_UPWARDS_AMBIENT`, `Sound.ITEM_BUCKET_EMPTY` exist in paper-api 26.1.2 | `javap ... org.bukkit.Sound` |
+| `Sound.BLOCK_FIRE_EXTINGUISH`, `PotionEffectType.FIRE_RESISTANCE`, and `Enchantment.FROST_WALKER` exist and carry no `Deprecated` attribute in paper-api 26.1.2 | `javap -v` on paper-api 26.1.2 |
+| `Entity#damage(double)`, `HumanEntity#getGameMode()`, `LivingEntity#hasPotionEffect(PotionEffectType)`, `PlayerInventory#getBoots()`, and `ItemStack#getEnchantmentLevel(Enchantment)` exist and are not deprecated in paper-api 26.1.2 | `javap -p` on paper-api 26.1.2 |
+| `PlayerInventory#getBoots()` returns a non-null `ItemStack` (an empty stack, not `null`), so the frost walker check reads the enchantment level directly | the Kotlin compiler reported `Condition is always 'true'` for a `boots != null` check |
 | `Bukkit.getCurrentTick()` exists in paper-api 26.1.2 and is used for the idle bubble cadence, so the 20-tick rhythm does not depend on the visual task interval | `javap ... org.bukkit.Bukkit` |
 | `it.unimi.dsi.fastutil.longs.LongOpenHashSet` exposes `add(long)`, `remove(long)`, `contains(long)`, `iterator()`, and `toLongArray()` in fastutil 8.5.18 | `javap ... it.unimi.dsi.fastutil.longs.LongOpenHashSet` and `LongCollection` |
 | Lighting a campfire fires `BlockIgniteEvent` **before** the block turns lit, so the idle station above it is registered optimistically and the self healing check of the visual task drops it again if the ignition was cancelled | `javap -c -p` on `net.minecraft.world.level.block.CampfireBlock` of the Paper 26.1.2 server jar |

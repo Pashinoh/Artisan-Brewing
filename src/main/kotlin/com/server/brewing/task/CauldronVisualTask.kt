@@ -16,10 +16,13 @@ import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import org.bukkit.Bukkit
 import org.bukkit.Location
+import org.bukkit.Material
 import org.bukkit.Particle
 import org.bukkit.Sound
 import org.bukkit.block.Block
+import org.bukkit.enchantments.Enchantment
 import org.bukkit.entity.Player
+import org.bukkit.potion.PotionEffectType
 
 /**
  * Repeating task for visual indicators, action bar status, and session consistency sweep.
@@ -61,6 +64,7 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
             }
         }
         showIdleStations()
+        scaldPlayers()
     }
 
     /**
@@ -204,7 +208,7 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
                         SensoryCues.SURFACE_OFFSET_X,
                         SensoryCues.SURFACE_OFFSET_Y,
                         SensoryCues.SURFACE_OFFSET_Z,
-                        Particle.Spell(tint.color, 1.0f)
+                        tint.spell
                     )
                 }
             }
@@ -344,13 +348,72 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
     /**
      * The status word of a tier.
      *
-     * Only the raw brew counts down. Once the brew is weak enough to harvest,
-     * every tier shows the same word, so the timing has to be guessed by ear
-     * and by eye.
+     * Only the raw brew counts down. From the weak band up to the end of the
+     * ripening window every tier shows the same word, so the timing has to be
+     * guessed by ear and by eye. A brew that burned through its window says so.
      */
     private fun statusKey(tier: QualityTier): String = when (tier) {
         QualityTier.RAW -> "hud.simmering"
-        QualityTier.WEAK, QualityTier.ARTISAN, QualityTier.BURNT -> "hud.ready"
+        QualityTier.WEAK, QualityTier.ARTISAN -> "hud.ready"
+        QualityTier.BURNT -> "hud.ruined"
+    }
+
+    /**
+     * Hot cauldrons scald the players who stand in them.
+     *
+     * The check lives in the visual task loop instead of a move event, so the
+     * cost stays one block lookup per player and tick.
+     */
+    private fun scaldPlayers() {
+        for (world in plugin.server.worlds) {
+            for (player in world.players) {
+                if (!takesScald(player)) {
+                    continue
+                }
+                val feet = player.location
+                val cauldron = feet.block
+                if (cauldron.type != Material.WATER_CAULDRON) {
+                    continue
+                }
+                if (BrewStation.waterLevel(cauldron) < 1) {
+                    continue
+                }
+                if (BrewStation.heatSourceOf(cauldron) == null) {
+                    continue
+                }
+                if (!BrewStation.scaldsFeet(cauldron.location.y, feet.y)) {
+                    continue
+                }
+                player.damage(SensoryCues.SCALD_DAMAGE)
+                player.playSound(
+                    feet,
+                    Sound.BLOCK_FIRE_EXTINGUISH,
+                    SensoryCues.SCALD_VOLUME,
+                    SensoryCues.SCALD_PITCH
+                )
+                player.spawnParticle(
+                    Particle.BUBBLE_POP,
+                    feet,
+                    SensoryCues.SCALD_BUBBLE_COUNT,
+                    0.0,
+                    0.0,
+                    0.0
+                )
+            }
+        }
+    }
+
+    /**
+     * True when the player is exposed to the heat of a cauldron.
+     */
+    private fun takesScald(player: Player): Boolean {
+        val boots = player.inventory.boots
+        return BrewStation.takesScald(
+            sneaking = player.isSneaking,
+            mode = player.gameMode,
+            fireResistant = player.hasPotionEffect(PotionEffectType.FIRE_RESISTANCE),
+            frostWalkerBoots = boots.getEnchantmentLevel(Enchantment.FROST_WALKER) > 0
+        )
     }
 
     /**
@@ -432,7 +495,14 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
         }
         val recipe = context?.recipe()
         val color = SensoryCues.surfaceColor(tier, recipe?.color, candidates.map { it.color })
-        val tint = SurfaceTint(tier, candidates, color)
+        // The ripe tint is the recipe color itself, so its wisp reuses the
+        // particle data that was built with the recipe.
+        val spell = if (tier == QualityTier.ARTISAN && recipe != null) {
+            recipe.spell
+        } else {
+            Particle.Spell(color, 1.0f)
+        }
+        val tint = SurfaceTint(tier, candidates, color, spell)
         context?.cacheSurfaceTint(tint)
         return tint
     }

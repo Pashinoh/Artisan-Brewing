@@ -200,4 +200,24 @@ class SensoryCuesTest {
         assertEquals(0.16, SensoryCues.SURFACE_OFFSET_Z, 0.001)
         assertTrue(SensoryCues.WISP_EXTRA <= 0.01)
     }
+
+    @Test
+    fun scaldVolumeIsZeroPointTwo() {
+        assertEquals(0.2f, SensoryCues.SCALD_VOLUME, 0.001f)
+    }
+
+    @Test
+    fun scaldPitchIsOnePointEight() {
+        assertEquals(1.8f, SensoryCues.SCALD_PITCH, 0.001f)
+    }
+
+    @Test
+    fun scaldDamageIsOnePointZero() {
+        assertEquals(1.0, SensoryCues.SCALD_DAMAGE, 0.001)
+    }
+
+    @Test
+    fun scaldBubbleCountIsOne() {
+        assertEquals(1, SensoryCues.SCALD_BUBBLE_COUNT)
+    }
 }

@@ -148,7 +148,10 @@ class BeverageFactory(messages: MessageConfig) {
         meta.displayName(messages.get("item.ruined-name"))
         meta.lore(lore(null, QualityTier.BURNT, 0, null, brewer.name, false))
         meta.setEnchantmentGlintOverride(false)
-        meta.addCustomEffect(PotionEffect(PotionEffectType.NAUSEA, 60, 0, true, false, false), true)
+        meta.addCustomEffect(
+            PotionEffect(PotionEffectType.NAUSEA, NAUSEA_TICKS, 0, true, false, false),
+            true
+        )
         meta.persistentDataContainer.set(
             payloadKey,
             PersistentDataType.STRING,
@@ -223,7 +226,7 @@ class BeverageFactory(messages: MessageConfig) {
     }
 
     /**
-     * Apply potion effects according to tier. Tier `BURNT` uses nausea for 3 seconds.
+     * Apply potion effects according to tier. Tier `BURNT` uses nausea for 15 seconds.
      * Tier `WEAK` carries only the first recipe effect at half duration, while tier
      * `ARTISAN` carries every recipe effect at full or multiplied duration.
      */
@@ -233,7 +236,9 @@ class BeverageFactory(messages: MessageConfig) {
 
         private val BURNT_COLOR = Color.fromRGB(74, 59, 44)
         private val WEAK_MIX = Color.fromRGB(255, 255, 255)
-        private const val NAUSEA_TICKS = 60
+
+        /** Ticks of nausea a burnt or ruined brew carries. */
+        private const val NAUSEA_TICKS = 300
 
         /**
          * Tier of a harvested bottle.
