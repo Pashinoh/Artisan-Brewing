@@ -77,10 +77,16 @@ class MessageConfig {
      * a placeholder that has to be filled by a tag resolver.
      */
     private fun hasPlaceholder(text: String): Boolean =
-        TAG_PATTERN.findAll(text).any { !standardTags.has(it.groupValues[1]) }
+        TAG_PATTERN.findAll(text).any {
+            val name = it.groupValues[1]
+            !standardTags.has(name) || name in RESERVED_PLACEHOLDERS
+        }
 
     private companion object {
         /** MiniMessage tag with a plain name, for example `<remaining>`. */
         val TAG_PATTERN = Regex("<([a-zA-Z0-9_-]+)>")
+
+        /** Tags MiniMessage knows, but the plugin fills as placeholders. */
+        val RESERVED_PLACEHOLDERS = setOf("score")
     }
 }

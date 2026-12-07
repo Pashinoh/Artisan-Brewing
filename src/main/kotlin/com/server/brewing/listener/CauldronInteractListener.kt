@@ -13,7 +13,6 @@ import com.server.brewing.event.BrewRuinedEvent
 import com.server.brewing.state.BrewContext
 import com.server.brewing.state.BrewState
 import com.server.brewing.state.PackedBlockPos
-import java.util.Locale
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import org.bukkit.Color
@@ -378,12 +377,16 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
                 )
             }
             if (tier == QualityTier.RAW) {
-                val steepRemaining =
-                    maxOf(0.0, recipe.idealTimeSeconds * config.minSteepRatio - effective)
+                // The brew is still simmering, so the extraction attempt is cancelled.
+                val remaining = ExtractionEngine.secondsUntilWeak(
+                    effective,
+                    recipe.idealTimeSeconds,
+                    config.minSteepRatio
+                )
                 feedback(
                     player,
                     "feedback.too-early",
-                    Placeholder.unparsed("remaining", String.format(Locale.ROOT, "%.0f", steepRemaining))
+                    Placeholder.unparsed("remaining", remaining.toString())
                 )
                 return
             }

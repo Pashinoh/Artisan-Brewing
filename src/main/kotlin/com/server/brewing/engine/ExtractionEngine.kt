@@ -1,6 +1,7 @@
 package com.server.brewing.engine
 
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -61,6 +62,20 @@ object ExtractionEngine {
     @JvmStatic
     fun isBurnt(effectiveSeconds: Double, idealSeconds: Int, windowSeconds: Double): Boolean =
         effectiveSeconds > idealSeconds + windowSeconds
+
+    /**
+     * Whole seconds left before the brew reaches the weak tier.
+     *
+     * The countdown rounds up, so it still shows one second while the brew is
+     * nearly steep enough, and zero once the brew is weak enough to harvest.
+     *
+     * @param minSteepRatio share of the ideal time that has to pass before a harvest is allowed
+     */
+    @JvmStatic
+    fun secondsUntilWeak(effectiveSeconds: Double, idealSeconds: Int, minSteepRatio: Double): Int {
+        val remaining = idealSeconds * minSteepRatio - effectiveSeconds
+        return if (remaining <= 0.0) 0 else ceil(remaining).toInt()
+    }
 
     /**
      * Score 0-100 indicating how close the effective extraction time is to the ideal time.

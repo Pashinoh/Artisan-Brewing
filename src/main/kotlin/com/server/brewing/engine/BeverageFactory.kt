@@ -68,20 +68,16 @@ class BeverageFactory(messages: MessageConfig) {
         }
         meta.displayName(displayName)
 
-        val lore = mutableListOf<Component>()
-        for (line in recipe.lore) {
-            lore.add(messages.render(line))
-        }
-        lore.add(messages.get("item.lore.tier", Placeholder.unparsed("tier", effectiveTier.name)))
-        lore.add(messages.get("item.lore.score", Placeholder.unparsed("score", score.toString())))
-        if (effectiveTier == QualityTier.ARTISAN) {
-            lore.add(messages.get("item.lore.brewer", Placeholder.unparsed("brewer", brewer.name)))
-        }
-        if (effectiveTier == QualityTier.ARTISAN && highPrecision) {
-            lore.add(messages.get("item.lore.precision"))
-        }
-        lore.add(messages.get("item.lore.heat", Placeholder.unparsed("heat", heat.name)))
-        meta.lore(lore)
+        meta.lore(
+            lore(
+                recipe,
+                effectiveTier,
+                score,
+                heat,
+                brewer.name,
+                effectiveTier == QualityTier.ARTISAN && highPrecision
+            )
+        )
         meta.setEnchantmentGlintOverride(effectiveTier == QualityTier.ARTISAN)
         applyVisualOverrides(meta, recipe)
         applyEffects(meta, recipe, effectiveTier, durationMultiplier)
@@ -98,6 +94,49 @@ class BeverageFactory(messages: MessageConfig) {
     }
 
     /**
+     * Lore lines of a finished drink.
+     *
+     * The flavor text stays italic and gray, the data lines are plain, and the
+     * quality line carries the score and the precision bonus.
+     *
+     * @param recipe locked recipe, null for a batch that never locked one
+     * @param heat   heat source, null when the batch had none
+     */
+    internal fun lore(
+        recipe: Recipe?,
+        tier: QualityTier,
+        score: Int,
+        heat: HeatSource?,
+        brewer: String,
+        highPrecision: Boolean
+    ): List<Component> {
+        val lines = mutableListOf<Component>()
+        if (recipe != null) {
+            for (line in recipe.lore) {
+                lines.add(messages.render("<gray><italic>$line</italic>"))
+            }
+            lines.add(Component.empty())
+        }
+        val quality = messages.get(
+            "item.lore.quality",
+            Placeholder.unparsed("tier", tier.displayName),
+            Placeholder.unparsed("score", score.toString())
+        )
+        lines.add(
+            if (highPrecision) {
+                quality.append(messages.get("item.lore.precision"))
+            } else {
+                quality
+            }
+        )
+        if (heat != null) {
+            lines.add(messages.get("item.lore.heat", Placeholder.unparsed("heat", heat.displayName)))
+        }
+        lines.add(messages.get("item.lore.brewer", Placeholder.unparsed("brewer", brewer)))
+        return lines
+    }
+
+    /**
      * BURNT item for a ruined session before recipe locked, so no recipe
      * can be used as reference.
      */
@@ -107,13 +146,7 @@ class BeverageFactory(messages: MessageConfig) {
         meta.setBasePotionType(PotionType.WATER)
         meta.setColor(BURNT_COLOR)
         meta.displayName(messages.get("item.ruined-name"))
-        meta.lore(
-            listOf(
-                messages.get("item.lore.tier", Placeholder.unparsed("tier", QualityTier.BURNT.name)),
-                messages.get("item.lore.score", Placeholder.unparsed("score", "0")),
-                messages.get("item.lore.brewer", Placeholder.unparsed("brewer", brewer.name))
-            )
-        )
+        meta.lore(lore(null, QualityTier.BURNT, 0, null, brewer.name, false))
         meta.setEnchantmentGlintOverride(false)
         meta.addCustomEffect(PotionEffect(PotionEffectType.NAUSEA, 60, 0, true, false, false), true)
         meta.persistentDataContainer.set(

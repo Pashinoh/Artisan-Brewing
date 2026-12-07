@@ -80,8 +80,7 @@ class MessageConfigTest {
         assertTrue(messageConfig.has("command.reload-fail"))
         assertTrue(messageConfig.has("item.ruined-name"))
         assertTrue(messageConfig.has("item.precision-prefix"))
-        assertTrue(messageConfig.has("item.lore.tier"))
-        assertTrue(messageConfig.has("item.lore.score"))
+        assertTrue(messageConfig.has("item.lore.quality"))
         assertTrue(messageConfig.has("item.lore.brewer"))
         assertTrue(messageConfig.has("item.lore.heat"))
         assertTrue(messageConfig.has("item.lore.precision"))
@@ -125,13 +124,38 @@ class MessageConfigTest {
 
         // Precompiled HUD words (no placeholders)
         assertTrue(messageConfig.isPrecompiled("hud.infusing"))
-        assertTrue(messageConfig.isPrecompiled("hud.simmering"))
         assertTrue(messageConfig.isPrecompiled("hud.ready"))
         assertTrue(messageConfig.isPrecompiled("hud.ruined"))
+
+        // hud.simmering carries <remaining> so it is NOT precompiled
+        assertFalse(messageConfig.isPrecompiled("hud.simmering"))
+
+        // item.lore.quality uses <score> as plugin placeholder, so NOT precompiled
+        assertFalse(messageConfig.isPrecompiled("item.lore.quality"))
 
         // Messages with placeholders are not precompiled
         assertFalse(messageConfig.isPrecompiled("feedback.too-early"))
         assertFalse(messageConfig.isPrecompiled("feedback.cauldron-limit"))
         assertFalse(messageConfig.isPrecompiled("command.reload-ok"))
+    }
+
+    @Test
+    fun scorePlaceholderResolvesToRawNumber() {
+        val resourceStream = MessageConfigTest::class.java.getResourceAsStream("/messages.yml")
+            ?: throw IllegalStateException("messages.yml not found on classpath")
+        val config = YamlConfiguration.loadConfiguration(resourceStream.bufferedReader())
+
+        val messageConfig = MessageConfig()
+        messageConfig.load(config)
+
+        assertFalse(messageConfig.isPrecompiled("item.lore.quality"))
+        val component = messageConfig.get(
+            "item.lore.quality",
+            Placeholder.unparsed("tier", "Artisan"),
+            Placeholder.unparsed("score", "87")
+        )
+        val plain = PlainTextComponentSerializer.plainText().serialize(component)
+        assertEquals("Artisan • 87/100", plain)
+        assertFalse(plain.contains("<score>"))
     }
 }

@@ -3,16 +3,16 @@ package com.server.brewing.engine
 /**
  * Harvest quality tier.
  */
-enum class QualityTier {
+enum class QualityTier(val displayName: String) {
     /** Effective extraction time is below the minimum steep threshold. */
-    RAW,
+    RAW("Raw"),
 
     /** Effective extraction time is between the steep threshold and the ideal time. */
-    WEAK,
+    WEAK("Weak"),
 
     /** Effective extraction time is inside the ripening window. */
-    ARTISAN,
+    ARTISAN("Artisan"),
 
     /** Effective extraction time is past the ripening window, or the session is ruined. */
-    BURNT
+    BURNT("Burnt Sludge")
 }

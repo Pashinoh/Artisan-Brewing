@@ -101,7 +101,7 @@ The system SHALL assess harvest results as `RAW` below the minimum steep thresho
 
 #### Scenario: Harvested inside the ripening window
 - **WHEN** a player harvests a session with effective extraction time inside the ripening window
-- **THEN** the system produces an `ARTISAN` tier item with every recipe effect at full duration, full liquid color, and brewer name in lore
+- **THEN** the system produces an `ARTISAN` tier item with every recipe effect at full duration and full liquid color
 
 #### Scenario: Harvested after the ripening window
 - **WHEN** a player harvests a session with effective extraction time past the ripening window
@@ -110,6 +110,21 @@ The system SHALL assess harvest results as `RAW` below the minimum steep thresho
 #### Scenario: A ruined session yields BURNT
 - **WHEN** a player harvests the session in state `RUINED`
 - **THEN** the system produces a `BURNT` tier item and score recorded on payload
+
+### Requirement: The item lore tells the story of the brew
+The lore of a harvested bottle SHALL show the recipe flavor text in italic gray, then a blank line, then one merged line with the tier name, the score out of 100, and the precision bonus, then the heat source in title case, then the brewer name. The lore SHALL NOT show a second count, and the score SHALL be resolved as a number instead of a raw tag.
+
+#### Scenario: The lore has five lines
+- **WHEN** a bottle is harvested from a session with a locked recipe
+- **THEN** its lore shows the flavor text, a blank line, the tier with the score, the heat source, and the brewer
+
+#### Scenario: The score is a number
+- **WHEN** the lore carries the merged quality line
+- **THEN** the score shows as a number out of 100 and no raw tag remains
+
+#### Scenario: The lore carries no countdown
+- **WHEN** a bottle is harvested
+- **THEN** no line of its lore shows a remaining time in seconds
 
 ### Requirement: Harvesting with a glass bottle
 The system SHALL give one beverage item to the player who harvests the session with a `GLASS_BOTTLE` on the same cauldron and SHALL consume that bottle. Each harvest SHALL remove exactly one water level, so a cauldron at level 3 yields up to three bottles in sequence while the extraction clock keeps running, and a level 1 or 2 cauldron yields exactly the number of bottles its remaining levels allow. The system SHALL remove the session from the registry when the water level reaches 0.
@@ -267,15 +282,19 @@ The system SHALL ignore an ingredient input on the same cauldron that arrives wi
 - **THEN** the system consumes only the first ingredient and keeps the session state
 
 ### Requirement: The status line never spoils the recipe
-The system SHALL keep the infusion status line free of the next ingredient name, free of any unknown-value marker, and free of any progress bar, and SHALL show exactly one colored word for the state of the brew: `Infusing`, `Simmering`, `Ready`, or `Ruined`.
+The system SHALL keep the infusion status line free of the next ingredient name, free of any unknown-value marker, and free of any progress bar. While the brew is still simmering it SHALL show `Simmering` with the whole seconds left before the minimum steep threshold. From that threshold on, every tier SHALL show the same neutral `Brewing • Ready to bottle` word without any second count, so the ripe moment has to be guessed. A ruined session SHALL show `Ruined`.
 
 #### Scenario: The infusion status carries no ingredient name
 - **WHEN** the infusion status line is shown
 - **THEN** it names no next ingredient and shows no unknown-value marker
 
-#### Scenario: The status is one word without a bar
-- **WHEN** a status line is shown for any tier
-- **THEN** it carries a single word and no bar glyph
+#### Scenario: The simmering brew counts down
+- **WHEN** the brew is still below the minimum steep threshold
+- **THEN** the status line shows `Simmering` with the whole seconds left until that threshold
+
+#### Scenario: The mature brew shows one neutral word
+- **WHEN** the brew reaches the minimum steep threshold, whether it is weak, ripe, or burnt
+- **THEN** the status line shows the same `Ready to bottle` word and no second count
 
 ### Requirement: The liquid surface carries the brew color
 The system SHALL color the liquid surface of the cauldron from the session: while infusing, a blend of the colors of the recipes that still match; while brewing and not yet ripe, the recipe color blended halfway to white; at the ripe tier, the full recipe color; and while ruined or burnt, the murky brown `#4A3B2C`. The color SHALL be cached per session instead of being built every tick, and SHALL be shown with an entity effect particle.
@@ -363,11 +382,11 @@ The system SHALL limit the number of active brewing sessions per chunk according
 - **THEN** the system rejects the new session, does not consume ingredients, and informs the player in the Action Bar
 
 ### Requirement: Minimum steep threshold
-The system SHALL refuse to harvest a `BREWING` session whose effective extraction time is below `min-steep-ratio` multiplied by the recipe ideal time. A refused harvest SHALL NOT consume the `GLASS_BOTTLE`, SHALL NOT change the session state, SHALL NOT change the cauldron, and SHALL show a status hint in the Action Bar. The default `min-steep-ratio` SHALL be `0.5`.
+The system SHALL refuse to harvest a `BREWING` session whose effective extraction time is below `min-steep-ratio` multiplied by the recipe ideal time. A refused harvest SHALL NOT consume the `GLASS_BOTTLE`, SHALL NOT change the session state, SHALL NOT change the cauldron, and SHALL show a short Action Bar hint that the brew is still simmering, with the whole seconds left until that threshold. The default `min-steep-ratio` SHALL be `0.5`.
 
 #### Scenario: A harvest before the threshold is refused
 - **WHEN** a player uses a `GLASS_BOTTLE` on a `BREWING` cauldron whose effective extraction time is below `min-steep-ratio` multiplied by the ideal time
-- **THEN** the system refuses the harvest and shows the too-early hint in the Action Bar
+- **THEN** the system refuses the harvest and shows the still simmering hint with the remaining seconds in the Action Bar
 
 #### Scenario: A refused harvest does not consume the bottle
 - **WHEN** a harvest is refused by the minimum steep threshold
@@ -463,8 +482,12 @@ Before evaluating an ingredient against the recipe registry, the system SHALL in
 - **THEN** the system refuses the insertion, the item stays in the player's hand, and the session keeps brewing
 
 #### Scenario: A spoiled batch shows the ruined status
-- **WHEN** a session is ruined or has burned through its ripening window
+- **WHEN** a session is ruined
 - **THEN** the surface shows the murky brown `#4A3B2C`, a smoke wisp is released every 30 ticks, the status word is `Ruined`, and the harvest yields the burnt potion with the nausea effect
+
+#### Scenario: A burnt batch keeps the neutral status
+- **WHEN** a session has burned through its ripening window
+- **THEN** the surface shows the murky brown `#4A3B2C`, a smoke wisp is released every 30 ticks, and the harvest yields the burnt potion with the nausea effect
 
 ### Requirement: Ingredient feedback stays diegetic
 The system SHALL show no text when an ingredient is accepted and SHALL answer with the generic splash sound at a pitch of 1.1 plus 0.15 per collected ingredient, two bubble pop particles on the water surface, and an updated liquid surface color. The system SHALL show no text when a recipe locks and SHALL answer with a low bubble column simmer at volume 0.45 and pitch 0.85.
@@ -489,7 +512,7 @@ Using an empty `BUCKET` on a cauldron with an active session SHALL cancel the se
 - **THEN** the Action Bar states that the batch was discarded and that clean water cannot be retrieved from it
 
 ### Requirement: Surface particles stay inside the cauldron
-All surface particles SHALL use the offsets 0.16 on x, 0.02 on y, and 0.16 on z and an extra value of at most 0.01, so no particle bursts past the cauldron rim. While a brew is infusing or raw the system SHALL spawn no cloud particles.
+All surface particles SHALL use the offsets 0.16 on x, 0.02 on y, and 0.16 on z, and no surface particle SHALL use an extra value above 0.01, so no particle bursts past the cauldron rim. While a brew is infusing or raw the system SHALL spawn no cloud particles.
 
 #### Scenario: A surface particle stays inside the rim
 - **WHEN** the visual task spawns a particle on the liquid surface
@@ -500,7 +523,7 @@ All surface particles SHALL use the offsets 0.16 on x, 0.02 on y, and 0.16 on z 
 - **THEN** no cloud particle is spawned on the cauldron
 
 ### Requirement: The particle set follows the tier
-An infusing or raw brew SHALL show the colored surface with one bubble pop. A weak brew SHALL add one effect wisp to the pale surface. A ripe brew SHALL celebrate once with four happy villagers and a chime, then repeat one happy villager with the saturated surface every 20 ticks. A burnt or ruined brew SHALL show the murky surface and release one smoke wisp every 30 ticks.
+An infusing or raw brew SHALL show the colored surface with one bubble pop. A weak brew SHALL add one effect wisp in the surface color to the pale surface. A ripe brew SHALL celebrate once with four happy villagers and a chime, then repeat one happy villager with the saturated surface every 20 ticks. A burnt or ruined brew SHALL show the murky surface and release one smoke wisp every 30 ticks.
 
 #### Scenario: A weak brew shows one wisp
 - **WHEN** the brew is weak
@@ -515,7 +538,7 @@ An infusing or raw brew SHALL show the colored surface with one bubble pop. A we
 - **THEN** the system releases a single smoke wisp every 30 ticks
 
 ### Requirement: Static messages are compiled once
-The system SHALL keep all player-facing text in `messages.yml` under the sections `hud`, `feedback`, `command`, and `item`. A message without placeholders SHALL be compiled into an immutable component when the file is loaded or reloaded and SHALL be reused without parsing, while a message with placeholders SHALL be rendered on demand with a tag resolver.
+The system SHALL keep all player-facing text in `messages.yml` under the sections `hud`, `feedback`, `command`, and `item`. A message without placeholders SHALL be compiled into an immutable component when the file is loaded or reloaded and SHALL be reused without parsing, while a message with placeholders SHALL be rendered on demand with a tag resolver. A tag that MiniMessage knows but the plugin fills, such as `score`, SHALL count as a placeholder.
 
 #### Scenario: A static message is reused
 - **WHEN** the same placeholder-free message is shown twice
@@ -524,6 +547,10 @@ The system SHALL keep all player-facing text in `messages.yml` under the section
 #### Scenario: A message with a placeholder is rendered on demand
 - **WHEN** a message that carries a placeholder is shown
 - **THEN** the placeholder is filled by the tag resolver of that call
+
+#### Scenario: A tag MiniMessage knows is still a placeholder
+- **WHEN** a message carries the `score` tag
+- **THEN** the tag is filled by the plugin instead of being compiled into the message
 
 #### Scenario: The interaction listeners never write to chat
 - **WHEN** a brewing station answers a player

@@ -31,6 +31,8 @@ thermal-extraction brewing station. No client mod, no resource pack required, no
 - A heated cauldron without a session bubbles quietly, and its clean water can still be taken with a
   bucket or a bottle.
 - The status word follows the player's crosshair, and active sessions survive a server restart.
+- The brew counts down while it simmers, then every ripe-looking tier shows the same `Ready to bottle`
+  word, so the perfect moment has to be read from the color, the pitch, and the particles.
 - The machine answers in sound and light: an accepted ingredient splashes, a locked recipe simmers, and
   no text ever names the next ingredient or the matched recipe.
 

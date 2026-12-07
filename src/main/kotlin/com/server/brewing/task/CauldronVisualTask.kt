@@ -12,6 +12,7 @@ import com.server.brewing.state.BrewState
 import com.server.brewing.state.PackedBlockPos
 import com.server.brewing.state.SurfaceTint
 import java.util.UUID
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import org.bukkit.Bukkit
 import org.bukkit.Location
@@ -203,7 +204,7 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
                         SensoryCues.SURFACE_OFFSET_X,
                         SensoryCues.SURFACE_OFFSET_Y,
                         SensoryCues.SURFACE_OFFSET_Z,
-                        SensoryCues.WISP_EXTRA
+                        Particle.Spell(tint.color, 1.0f)
                     )
                 }
             }
@@ -287,7 +288,18 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
         }
 
         for (viewer in watchers) {
-            sendStatus(viewer, statusKey(tier))
+            val key = statusKey(tier)
+            if (tier == QualityTier.RAW) {
+                // The countdown tells the player how long the brew still simmers.
+                val remaining = ExtractionEngine.secondsUntilWeak(
+                    effective,
+                    recipe.idealTimeSeconds,
+                    config.minSteepRatio
+                )
+                sendStatus(viewer, key, Placeholder.unparsed("remaining", remaining.toString()))
+            } else {
+                sendStatus(viewer, key)
+            }
         }
     }
 
@@ -330,12 +342,15 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
     }
 
     /**
-     * One colored word that names the state of the brew.
+     * The status word of a tier.
+     *
+     * Only the raw brew counts down. Once the brew is weak enough to harvest,
+     * every tier shows the same word, so the timing has to be guessed by ear
+     * and by eye.
      */
     private fun statusKey(tier: QualityTier): String = when (tier) {
-        QualityTier.RAW, QualityTier.WEAK -> "hud.simmering"
-        QualityTier.ARTISAN -> "hud.ready"
-        QualityTier.BURNT -> "hud.ruined"
+        QualityTier.RAW -> "hud.simmering"
+        QualityTier.WEAK, QualityTier.ARTISAN, QualityTier.BURNT -> "hud.ready"
     }
 
     /**

@@ -1,11 +1,11 @@
 hud:
   infusing: "<gray>Infusing"
-  simmering: "<yellow>Simmering"
-  ready: "<gold><bold>Ready</bold></gold>"
+  simmering: "<#F16D34>Simmering <gray>(<remaining>s)"
+  ready: "<#F16D34>Brewing <gray>• <white>Ready to bottle"
   ruined: "<dark_red>Ruined</dark_red>"
 
 feedback:
-  too-early: "<red>The brew is not steeped enough yet. Wait <white><remaining>s<red>."
+  too-early: "<#F16D34>Still simmering <gray>• <white><remaining>s"
   refill-blocked: "<red>This cauldron is a brewing station. It cannot be refilled."
   batch-dumped: "<red>Batch dumped. Infused brew water cannot be taken back as clean water."
   ruined-locked: "<red>This batch is gone. Empty the cauldron before adding more ingredients."
@@ -21,8 +21,7 @@ item:
   ruined-name: "<red>Scorched Remnant"
   precision-prefix: "<gold>★ "
   lore:
-    tier: "<gray>Tier: <white><tier>"
-    score: "<gray>Score: <white><score>/100"
-    brewer: "<gray>Brewed by <white><brewer>"
-    heat: "<gray>Heat source: <white><heat>"
-    precision: "<gold>★ High Precision"
+    quality: "<!i><#F16D34><tier> <dark_gray>• <white><score>/100"
+    brewer: "<!i><dark_gray>Brewed by <gray><brewer>"
+    heat: "<!i><gray>Heat: <white><heat>"
+    precision: "<gold> (★ High Precision)"

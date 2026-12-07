@@ -1,6 +1,6 @@
 # Artisan Brewing — Design & Technical Specification
 
-**Status:** Phase 1 implemented and verified — 129 unit tests, cross-version smoke test PASS on Paper 26.1.2 / 26.2 / 26.3
+**Status:** Phase 1 implemented and verified — 143 unit tests, cross-version smoke test PASS on Paper 26.1.2 / 26.2 / 26.3
 **Baseline:** PaperMC 26.1+ (`api-version: '26.1'`), Java 25, Kotlin 2.4.21, Gradle 9.9.3
 **Spec Contract:** `openspec/specs/` is normative; this document is narrative and never overrides it
 
@@ -80,8 +80,10 @@ session is checked. A `RUINED` session and a `BREWING` session whose effective t
 **stays in the player's hand**, the session does not change, no second `BrewRuinedEvent` is
 published, and the Action Bar shows `feedback.ruined-locked` together with a soft
 `BLOCK_FIRE_EXTINGUISH` at volume `0.25`. The same predicate drives the murky `#4A3B2C` surface, the
-throttled `SMOKE` wisp, the `Ruined` status word, and the burnt potion, so the machine never
-disagrees with itself.
+throttled `SMOKE` wisp, and the burnt potion, so the machine never disagrees with itself. The
+`Ruined` status word belongs to the ruined *state* only: a brew that merely burned through its
+window keeps the neutral `Ready to bottle` word, because the burnt moment is exactly what the player
+has to guess.
 
 **Anti-double-click.** `BrewContext` remembers the timestamp of the last accepted ingredient input.
 An input on the same cauldron within **250 ms** of that timestamp is ignored, so a mouse bounce cannot
@@ -220,7 +222,7 @@ $$
 | Phase | Condition | Indicator |
 | :--- | :--- | :--- |
 | Not steep enough | `effective < min-steep-ratio × ideal` | Pale `ENTITY_EFFECT` surface + 1 `BUBBLE_POP` |
-| Not ripe | `min-steep-ratio × ideal ≤ effective < ideal` | Pale `ENTITY_EFFECT` surface + 1 `BUBBLE_POP` |
+| Not ripe | `min-steep-ratio × ideal ≤ effective < ideal` | Pale `ENTITY_EFFECT` surface + 1 `EFFECT` wisp |
 | Ripe window | `ideal ≤ effective ≤ ideal + effective window` | Saturated `ENTITY_EFFECT` + `HAPPY_VILLAGER`, with `BLOCK_NOTE_BLOCK_CHIME` and a burst of 4 `HAPPY_VILLAGER` **once** when the window is first reached, then one `HAPPY_VILLAGER` every 20 ticks |
 | Too late / ruined | `effective > ideal + effective window` or `RUINED` | Murky `ENTITY_EFFECT` surface + 1 `SMOKE` wisp every 30 ticks |
 
@@ -239,15 +241,19 @@ not as a number. All color math lives in the pure `SensoryCues` object:
 The tint is cached on the session (`BrewContext.surfaceTint`), so the visual task allocates no `Color`
 per tick. The surface height follows the water level via `Levelled#getLevel()`.
 
-**Particle set per tier.** Every surface particle uses the tight offsets `0.16 / 0.02 / 0.16` and an
-extra value of at most `0.01`, so nothing bursts past the cauldron rim:
+**Particle set per tier.** Every surface particle uses the tight offsets `0.16 / 0.02 / 0.16`, so nothing
+bursts past the cauldron rim:
 
 | Tier | Surface particles |
 | :--- | :--- |
 | `INFUSING` / raw | `ENTITY_EFFECT` surface tint + 1 `BUBBLE_POP` — **no `CLOUD`** |
-| weak | `ENTITY_EFFECT` (50% pale) + 1 `EFFECT` wisp (`extra = 0.01`) |
+| weak | `ENTITY_EFFECT` (50% pale) + 1 `EFFECT` wisp in the surface color |
 | ripe | One-time `BLOCK_NOTE_BLOCK_CHIME` + a burst of 4 `HAPPY_VILLAGER`, then saturated `ENTITY_EFFECT` + 1 `HAPPY_VILLAGER` every **20 ticks** |
 | burnt / ruined | Murky `ENTITY_EFFECT` surface + 1 `SMOKE` wisp (`extra = 0.01`) every **30 ticks** |
+
+`Particle.EFFECT` carries a `Particle.Spell`, so the wisp wears the color of the brew; Paper rejects the
+call with `missing required data class org.bukkit.Particle$Spell` when that data is missing or has the
+wrong type. `Particle.ENTITY_EFFECT` carries a plain `org.bukkit.Color`.
 
 The cadence lives in `SensoryCues.smokeDue` and `SensoryCues.artisanPulseDue`, driven by a per-session
 tick counter (`BrewContext.advanceVisualTicks`), so the rhythm survives a changed task interval.
@@ -260,11 +266,15 @@ tick counter (`BrewContext.advanceVisualTicks`), so the rhythm survives a change
 | Weak | Linear `0.9` → `1.4` across the weak band |
 | Ripe | `1.6`, plus `BLOCK_LAVA_POP` at volume `0.4` during the final 15% of the ripe window |
 
-**Spoiler-free status.** The status is **one colored word**, nothing else. It names no next ingredient,
-shows no `?` marker, and carries no bar: `hud.infusing` is `<gray>Infusing</gray>`, `hud.simmering` is
-`<yellow>Simmering</yellow>` (raw and weak), `hud.ready` is `<gold><bold>Ready</bold></gold>` (ripe), and
-`hud.ruined` is `<dark_red>Ruined</dark_red>` (spoiled). All four are placeholder-free, so they are
-compiled once and cost no parsing per tick.
+**Blind timing.** The status never names the next ingredient, shows no `?` marker, and carries no bar.
+While the brew is still simmering it counts down: `hud.simmering` is
+`<#F16D34>Simmering <gray>(<remaining>s)`, where `<remaining>` is the whole seconds left until the
+minimum steep threshold. From that threshold on, **every** tier — weak, ripe, and burnt — shows the same
+neutral `hud.ready` `<#F16D34>Brewing <gray>• <white>Ready to bottle`, so the ripe moment has to be read
+from the liquid color, the bubble pitch, and the particles instead of from the Action Bar. A ruined
+session still shows `hud.ruined` `<dark_red>Ruined</dark_red>`. Only `hud.infusing`, `hud.ready`, and
+`hud.ruined` are placeholder-free, so they are compiled once; `hud.simmering` is rendered per tick
+because its countdown changes.
 
 **Action Bar priority.** A transient interaction message (`feedback.too-early`, `feedback.refill-blocked`,
 `feedback.batch-dumped`, `feedback.ruined-locked`, `feedback.cauldron-limit`) owns the
@@ -290,8 +300,17 @@ When harvesting with `GLASS_BOTTLE` on a `BREWING` or `RUINED` state:
 | :--- | :--- | :--- |
 | `RAW` | `effective < min-steep-ratio × ideal` | Never produces an item — the harvest is refused before the tier is built |
 | `WEAK` | `min-steep-ratio × ideal ≤ effective < ideal` | **First** recipe effect only, duration 50%, liquid color blended 50% to white (pale) |
-| `ARTISAN` | `ideal ≤ effective ≤ ideal + effective window` | **Every** recipe effect, duration 100%, full color, glint `setEnchantmentGlintOverride(true)`, lore lists the brewer |
+| `ARTISAN` | `ideal ≤ effective ≤ ideal + effective window` | **Every** recipe effect, duration 100%, full color, glint `setEnchantmentGlintOverride(true)` |
 | `BURNT` | `effective > ideal + effective window` or `RUINED` | Color `#4A3B2C`, effect `NAUSEA` 60 ticks (3 seconds) |
+
+**Item lore.** The lore of a finished bottle tells the story in five lines: the recipe flavor text in
+italic gray, a blank line, one merged line with the tier name, the score, and the precision bonus, the
+heat source in title case, and the brewer. The data lines are plain (`<!i>`), the flavor line stays
+italic, and **no lore line carries a second count** — once the bottle is drawn, the timing stays a
+guess. The names come from `QualityTier.displayName` and `HeatSource.displayName`, so `BURNT` reads as
+`Burnt Sludge` and `MAGMA_BLOCK` as `Magma Block`. The score is filled with
+`Placeholder.unparsed("score", …)`; `<score>` is a tag MiniMessage knows on its own, so `MessageConfig`
+lists it as a reserved placeholder and renders the line on demand instead of compiling it.
 
 **Effect synergy.** The tier decides *how many* effects the drink carries, not only how strong they are.
 `WEAK` carries only the first effect in the recipe's `effects` list at half duration, `ARTISAN` carries
@@ -458,7 +477,7 @@ Tests live in `src/test/kotlin/` mirroring the same package layout.
 | `plugin.yml` | `main: com.server.brewing.BrewingPlugin`, `api-version: '26.1'`, `libraries:` (Kotlin standard library, resolved by the server), command `/brew`, permission `brewing.admin` |
 | `config.yml` | `visual-task-interval-ticks: 10`, `max-active-cauldrons-per-chunk: 16`, `visual-radius-blocks: 24`, `min-steep-ratio: 0.5`, `high-precision-threshold: 95`, `high-precision-duration-multiplier: 1.25`, `heat-multipliers` (1.0 / 0.75 / 1.4), `heat-window-multipliers` (1.0 / 1.25 / 0.75) |
 | `recipes.yml` | Recipe list: `id`, `display_name`, `ingredients` (2–3), `ideal_time_seconds`, `window_seconds`, `color_hex`, `lore`, `effects` (at least two distinct effects per shipped preset), optional `item_model` / `custom_model_data` |
-| `messages.yml` | All MiniMessage in four sections: `hud.*` (the four status words), `feedback.*` (the five refusals), `command.*` (the `/brew reload` answers), `item.*` (beverage name and lore). Placeholder-free messages are compiled into immutable components on load, so the Action Bar costs no parsing per tick |
+| `messages.yml` | All MiniMessage in four sections: `hud.*` (the status words and the simmering countdown), `feedback.*` (the five refusals), `command.*` (the `/brew reload` answers), `item.*` (beverage name and lore). Placeholder-free messages are compiled into immutable components on load, so the Action Bar costs no parsing per tick |
 
 `/brew reload` reloads all three config files without a restart. Bad recipes are skipped, the error is
 logged, and the server stays running.
@@ -472,7 +491,7 @@ machine says everything else with sound and particles.
 
 `MessageConfig` inspects every entry while loading: a text without a placeholder is deserialized once
 into an immutable `Component` and reused for every later showing, so the per-tick Action Bar update
-costs no MiniMessage parsing. A text with a placeholder — `feedback.too-early`,
+costs no MiniMessage parsing. A text with a placeholder — `hud.simmering`, `feedback.too-early`,
 `feedback.cauldron-limit`, `command.reload-ok`, and friends — is rendered on demand with a
 `TagResolver` for that call. A reload recompiles the whole set.
 
@@ -491,8 +510,8 @@ Executable coverage lives in `src/test/kotlin/com/server/brewing/`:
 | Cross-version load test on Paper 26.1.2 / 26.2 / 26.3 | `powershell -ExecutionPolicy Bypass -File scripts\smoke-test.ps1` |
 
 Gameplay behavior that cannot be asserted from a unit test — the ruin path, the graduated harvest path,
-the clean water reclaim, the idle bubbles, the single peak chime, and the crosshair-targeted status
-word — is verified manually on a local Paper 26.1.2 server (`gradlew runServer`).
+the clean water reclaim, the idle bubbles, the single peak chime, the simmering countdown, and the
+crosshair-targeted status word — is verified manually on a local Paper 26.1.2 server (`gradlew runServer`).
 
 ---
 
@@ -551,6 +570,7 @@ Gradle task covers that case and is wired into `check`.
 | `Material.WATER_BOTTLE` **does not exist** in paper-api 26.1.2 | `javap ... org.bukkit.Material` → no such constant; `WATER_BUCKET`, `BUCKET`, and `GLASS_BOTTLE` are present |
 | `Sound.BLOCK_BUCKET_EMPTY` **does not exist** in paper-api 26.1.2 — the bucket sound is `Sound.ITEM_BUCKET_EMPTY` | `javap ... org.bukkit.Sound` → `ITEM_BUCKET_EMPTY`, `ITEM_BUCKET_EMPTY_AXOLOTL/_FISH/_LAVA/_POWDER_SNOW/_TADPOLE`, `ITEM_BUCKET_FILL` |
 | `Particle.BUBBLE_POP`, `Particle.EFFECT`, `Particle.ENTITY_EFFECT`, `Particle.HAPPY_VILLAGER`, `Particle.SMOKE`, `Particle.SPLASH` exist in paper-api 26.1.2 | `javap ... org.bukkit.Particle` |
+| `Particle.EFFECT` and `Particle.INSTANT_EFFECT` carry a `Particle$Spell` data object, `Particle.ENTITY_EFFECT` carries an `org.bukkit.Color`, and `Particle.Spell(Color, float)` is public | `javap -p` on paper-api 26.1.2 and a probe that printed `Particle#getDataType()`; `javap -c` on `org.bukkit.craftbukkit.CraftParticle` of the Paper 26.1.2 server jar shows `missing required data %s` when the data is null or of the wrong type |
 | `Sound.BLOCK_GLASS_HIT`, `Sound.ENTITY_GENERIC_SWIM`, `Sound.BLOCK_BUBBLE_COLUMN_UPWARDS_AMBIENT`, `Sound.ITEM_BUCKET_EMPTY` exist in paper-api 26.1.2 | `javap ... org.bukkit.Sound` |
 | `Bukkit.getCurrentTick()` exists in paper-api 26.1.2 and is used for the idle bubble cadence, so the 20-tick rhythm does not depend on the visual task interval | `javap ... org.bukkit.Bukkit` |
 | `it.unimi.dsi.fastutil.longs.LongOpenHashSet` exposes `add(long)`, `remove(long)`, `contains(long)`, `iterator()`, and `toLongArray()` in fastutil 8.5.18 | `javap ... it.unimi.dsi.fastutil.longs.LongOpenHashSet` and `LongCollection` |

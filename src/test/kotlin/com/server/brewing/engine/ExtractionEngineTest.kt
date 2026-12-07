@@ -74,4 +74,19 @@ class ExtractionEngineTest {
         assertFalse(ExtractionEngine.isBurnt(75.0, 60, 15.0))
         assertTrue(ExtractionEngine.isBurnt(75.1, 60, 15.0))
     }
+
+    @Test
+    fun countdownRoundingUpToWholeSeconds() {
+        // threshold = 60 * 0.5 = 30 seconds
+        assertEquals(2, ExtractionEngine.secondsUntilWeak(28.9, 60, 0.5))
+        assertEquals(2, ExtractionEngine.secondsUntilWeak(28.5, 60, 0.5))
+        assertEquals(5, ExtractionEngine.secondsUntilWeak(25.9, 60, 0.5))
+    }
+
+    @Test
+    fun countdownIsZeroAtAndAfterWeakBoundary() {
+        assertEquals(0, ExtractionEngine.secondsUntilWeak(30.0, 60, 0.5))
+        assertEquals(0, ExtractionEngine.secondsUntilWeak(35.0, 60, 0.5))
+        assertEquals(0, ExtractionEngine.secondsUntilWeak(50.0, 60, 0.5))
+    }
 }
