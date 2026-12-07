@@ -1,5 +1,6 @@
 package com.server.brewing.engine
 
+import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.block.Block
 import org.bukkit.block.BlockFace
@@ -61,4 +62,13 @@ object BrewStation {
     @JvmStatic
     fun isValidStation(cauldron: Block): Boolean =
         isWaterCauldron(cauldron) && heatSourceOf(cauldron) != null
+
+    /**
+     * Position of the water surface of the cauldron, derived from its level.
+     *
+     * A full cauldron reaches the top of the block, an empty one a third of it.
+     */
+    @JvmStatic
+    fun surfaceLocation(cauldron: Block): Location =
+        cauldron.location.add(0.5, waterLevel(cauldron).coerceAtLeast(1) / 3.0, 0.5)
 }

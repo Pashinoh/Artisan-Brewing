@@ -124,7 +124,10 @@ server-port=$port
     # (logs/latest.log) so that the monitoring loop does not block on the pipe.
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = "java"
-    $psi.Arguments = "-jar", "paper.jar"
+    # Paper 26.1.2 preloads the crash report synchronously, and OSHI's WMI query
+    # blocks forever when the host WMI service is unhealthy. Cap the query so the
+    # server still boots instead of hanging before the plugin is loaded.
+    $psi.Arguments = "-Doshi.util.wmi.timeout=2000", "-jar", "paper.jar"
     $psi.WorkingDirectory = $runDir
     $psi.RedirectStandardInput = $true
     $psi.UseShellExecute = $false

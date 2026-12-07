@@ -39,6 +39,7 @@ class BrewingPlugin : JavaPlugin() {
     private var sessions: ActiveCauldronRegistry? = null
     private var beverages: BeverageFactory? = null
     private var persistence: SessionPersistence? = null
+    private var visualTask: CauldronVisualTask? = null
 
     override fun onEnable() {
         saveDefaultConfig()
@@ -65,7 +66,9 @@ class BrewingPlugin : JavaPlugin() {
         }
 
         val interval = pluginConfig!!.visualTaskIntervalTicks
-        Bukkit.getScheduler().runTaskTimer(this, CauldronVisualTask(this), interval.toLong(), interval.toLong())
+        val task = CauldronVisualTask(this)
+        visualTask = task
+        Bukkit.getScheduler().runTaskTimer(this, task, interval.toLong(), interval.toLong())
 
         warnOnUnknownServerVersion()
         logger.info("Artisan Brewing active (${loadedRecipes.all().size} recipes loaded).")
@@ -242,6 +245,11 @@ class BrewingPlugin : JavaPlugin() {
     fun sessions(): ActiveCauldronRegistry = sessions!!
 
     fun beverages(): BeverageFactory = beverages!!
+
+    /**
+     * The visual task, which owns the Action Bar priority lock.
+     */
+    fun visualTask(): CauldronVisualTask = visualTask!!
 
     companion object {
         /**

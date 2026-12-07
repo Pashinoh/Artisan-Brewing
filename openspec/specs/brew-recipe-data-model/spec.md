@@ -39,6 +39,28 @@ The system SHALL reject recipes whose IDs are duplicates, whose ingredients are 
 - **WHEN** a recipe has ideal time zero or negative or negative ripening window
 - **THEN** the system rejects that recipe and records an error mentioning the problematic duration value
 
+### Requirement: The global ingredient pool
+The system SHALL derive the global ingredient pool from the recipes that were actually loaded, so that a material of a rejected preset is not part of the pool. The pool SHALL contain every ingredient material of every accepted recipe and nothing else.
+
+#### Scenario: The pool holds the ingredients of the loaded recipes
+- **WHEN** several recipes load successfully
+- **THEN** the global ingredient pool contains every ingredient material of those recipes
+
+#### Scenario: A rejected preset contributes nothing
+- **WHEN** a preset is rejected because its ingredient list is a prefix of another preset's list
+- **THEN** the materials of that rejected preset are not part of the global ingredient pool
+
+#### Scenario: A foreign material is outside the pool
+- **WHEN** a material is used in no loaded recipe
+- **THEN** the global ingredient pool does not contain it and the system treats it as foreign to the brewing machine
+
+### Requirement: Recipe color is compiled once
+The system SHALL compile the particle dust of a recipe color when the recipe is loaded, so that the visual task never builds a color or dust option per tick.
+
+#### Scenario: The dust is available on the loaded recipe
+- **WHEN** a recipe with a color is loaded
+- **THEN** the recipe exposes the compiled dust of that color
+
 ### Requirement: Loading a faulty recipe does not stop the server
 The system SHALL load all valid recipes when `recipes.yml` contains invalid recipes, SHALL record each error with the name of the faulty preset, and SHALL still allow the configuration reload command. The server SHALL not stop due to invalid recipe files.
 

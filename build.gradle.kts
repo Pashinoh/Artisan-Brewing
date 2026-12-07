@@ -96,4 +96,8 @@ tasks.processResources {
 
 tasks.runServer {
     version = "26.1.2"
+    // Paper 26.1.2 preloads the crash report synchronously and OSHI's WMI query blocks
+    // forever when the host WMI service is unhealthy, which hangs the server before the
+    // plugin loads. Cap the query so the local server still starts.
+    jvmArgs("-Doshi.util.wmi.timeout=2000")
 }

@@ -17,6 +17,15 @@ class RecipeRegistry {
     private val recipes = LinkedHashMap<String, Recipe>()
 
     /**
+     * Every material declared as an ingredient in at least one loaded recipe.
+     *
+     * Items outside this pool are foreign to the brewing machine: they are
+     * rejected without being consumed and without ruining a running session.
+     */
+    var globalIngredientPool: Set<Material> = emptySet()
+        private set
+
+    /**
      * Loads recipes from the `recipes` section of `recipes.yml`.
      */
     fun load(root: ConfigurationSection): LoadResult {
@@ -68,6 +77,7 @@ class RecipeRegistry {
         for (recipe in accepted) {
             recipes[recipe.id] = recipe
         }
+        globalIngredientPool = accepted.flatMapTo(LinkedHashSet()) { it.ingredients }
         return LoadResult(recipes.toMap(), errors.toList())
     }
 
@@ -95,13 +105,28 @@ class RecipeRegistry {
     }
 
     /**
+     * True if the given list is a prefix of at least one recipe's ingredient list.
+     *
+     * Used to test an off hand item without touching the session: a list that is
+     * a prefix of a recipe can still become a brew.
+     */
+    fun isValidPrefix(candidate: List<Material>): Boolean {
+        for (recipe in recipes.values) {
+            if (recipe.startsWith(candidate)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /**
      * Match result for one ingredient against the list of collected ingredients.
      */
     enum class Match {
         /**
-         * Material is not an ingredient in any recipe. This material cannot open
-         * a new session, but on an active session this material still ruins the
-         * session because it cannot continue the ingredient list.
+         * Material is not an ingredient in any recipe. It cannot open a session
+         * and it never ruins one: a foreign item is rejected without being
+         * consumed.
          */
         NOT_INGREDIENT,
 
@@ -126,9 +151,9 @@ class RecipeRegistry {
     /**
      * Determines if [material] can continue the list of collected ingredients.
      *
-     * Material that is not an ingredient in any recipe cannot open a new session. Material
-     * that is known as an ingredient but doesn't match the recipe order makes the session ruined;
-     * the same applies to foreign materials if a session is already active.
+     * Material that is not an ingredient in any recipe is foreign to the brewing
+     * machine and is rejected without being consumed. Material that is a known
+     * ingredient but doesn't match the recipe order makes the session ruined.
      */
     fun evaluate(collected: List<Material>, material: Material): MatchResult {
         if (!isIngredient(material)) {
@@ -152,14 +177,7 @@ class RecipeRegistry {
     /**
      * True if material is used as an ingredient in at least one recipe.
      */
-    fun isIngredient(material: Material): Boolean {
-        for (recipe in recipes.values) {
-            if (recipe.ingredients.contains(material)) {
-                return true
-            }
-        }
-        return false
-    }
+    fun isIngredient(material: Material): Boolean = globalIngredientPool.contains(material)
 
     /**
      * Recipe with ingredient lists exactly matching [collected].

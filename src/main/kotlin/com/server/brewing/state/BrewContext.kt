@@ -2,8 +2,11 @@ package com.server.brewing.state
 
 import com.server.brewing.config.Recipe
 import com.server.brewing.engine.HeatSource
+import com.server.brewing.engine.QualityTier
 import java.util.UUID
+import org.bukkit.Color
 import org.bukkit.Material
+import org.bukkit.Particle
 
 /**
  * One brewing session in memory at a single cauldron coordinates.
@@ -26,6 +29,8 @@ class BrewContext(val world: UUID, val position: PackedBlockPos) {
     private var starterUuid: UUID? = null
     private var starterName: String? = null
     private var bottlesHarvested: Int = 0
+    private var lastInputNano: Long = 0L
+    private var surfaceTint: SurfaceTint? = null
 
     fun id(): UUID = id
 
@@ -71,6 +76,47 @@ class BrewContext(val world: UUID, val position: PackedBlockPos) {
      */
     fun addIngredient(material: Material) {
         ingredients.add(material)
+        invalidateSurfaceTint()
+    }
+
+    /**
+     * Nanosecond timestamp of the last accepted ingredient input.
+     */
+    fun lastInputNano(): Long = lastInputNano
+
+    /**
+     * Records an accepted ingredient input.
+     */
+    fun markInput(now: Long) {
+        lastInputNano = now
+    }
+
+    /**
+     * True when an ingredient input is allowed at [now].
+     *
+     * Inputs within [windowNanos] of the last accepted one are ignored, so a
+     * mouse bounce cannot ruin a freshly locked batch.
+     */
+    fun acceptsInput(now: Long, windowNanos: Long): Boolean =
+        lastInputNano == 0L || now - lastInputNano >= windowNanos
+
+    /**
+     * Cached liquid surface tint of this session.
+     */
+    fun surfaceTint(): SurfaceTint? = surfaceTint
+
+    /**
+     * Stores the liquid surface tint so the visual task allocates no color per tick.
+     */
+    fun cacheSurfaceTint(tint: SurfaceTint) {
+        surfaceTint = tint
+    }
+
+    /**
+     * Drops the cached surface tint, for example when the ingredient list changed.
+     */
+    fun invalidateSurfaceTint() {
+        surfaceTint = null
     }
 
     /**
@@ -143,3 +189,18 @@ class BrewContext(val world: UUID, val position: PackedBlockPos) {
         state = BrewState.BREWING
     }
 }
+
+/**
+ * Liquid surface tint of a brewing session.
+ *
+ * @param tier       tier of the brew, null while the session is infusing
+ * @param candidates recipes that still match an infusing session
+ * @param color      liquid color shown on the surface
+ * @param dust       particle dust compiled from the color
+ */
+data class SurfaceTint(
+    val tier: QualityTier?,
+    val candidates: List<Recipe>,
+    val color: Color,
+    val dust: Particle.DustOptions
+)

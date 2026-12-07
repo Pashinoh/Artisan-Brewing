@@ -1,11 +1,16 @@
 package com.server.brewing.state
 
 import com.server.brewing.config.Recipe
+import com.server.brewing.config.RecipeRegistry
+import com.server.brewing.config.RecipeRegistry.Match
 import com.server.brewing.engine.HeatSource
+import com.server.brewing.listener.CauldronInteractListener
 import java.util.UUID
 import org.bukkit.Color
 import org.bukkit.Material
+import org.bukkit.configuration.file.YamlConfiguration
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -105,5 +110,79 @@ class BrewContextTest {
         assertEquals(BrewState.INFUSING, context.state())
         assertEquals(listOf(Material.HONEY_BOTTLE), context.ingredients())
         assertEquals(0L, context.elapsedNanos())
+    }
+
+    @Test
+    fun firstInputIsAlwaysAccepted() {
+        val context = context()
+
+        assertTrue(context.acceptsInput(1L, CauldronInteractListener.INPUT_DEBOUNCE_NANOS))
+    }
+
+    @Test
+    fun inputOneNanosecondAfterRejected() {
+        val context = context()
+        val now = 1_000_000_000L
+
+        context.markInput(now)
+        assertFalse(context.acceptsInput(now + 1L, CauldronInteractListener.INPUT_DEBOUNCE_NANOS))
+    }
+
+    @Test
+    fun inputAtExactlyDebounceWindowIsAccepted() {
+        val context = context()
+        val now = 1_000_000_000L
+
+        context.markInput(now)
+        assertTrue(context.acceptsInput(now + CauldronInteractListener.INPUT_DEBOUNCE_NANOS, CauldronInteractListener.INPUT_DEBOUNCE_NANOS))
+    }
+
+    @Test
+    fun inputAfterDebounceWindowIsAccepted() {
+        val context = context()
+        val now = 1_000_000_000L
+
+        context.markInput(now)
+        assertTrue(context.acceptsInput(now + CauldronInteractListener.INPUT_DEBOUNCE_NANOS + 1L, CauldronInteractListener.INPUT_DEBOUNCE_NANOS))
+    }
+
+    @Test
+    fun acceptsInputReturnsTrueWhenLastInputIsZero() {
+        val context = context()
+
+        assertTrue(context.acceptsInput(1L, CauldronInteractListener.INPUT_DEBOUNCE_NANOS))
+    }
+
+    @Test
+    fun offHandProbeDoesNotChangeTheSession() {
+        val registry = RecipeRegistry()
+        registry.load(
+            YamlConfiguration().apply {
+                loadFromString(
+                    """
+                    recipes:
+                      - id: tea
+                        ingredients: [HONEY_BOTTLE, SWEET_BERRIES]
+                        ideal_time_seconds: 60
+                        window_seconds: 15
+                        color_hex: "#E0A33C"
+                    """.trimIndent()
+                )
+            }
+        )
+        val context = context()
+        context.addIngredient(Material.HONEY_BOTTLE)
+
+        // The off hand holds the ingredient that would complete the recipe.
+        assertTrue(registry.isValidPrefix(context.ingredients() + Material.SWEET_BERRIES))
+        // A foreign off hand item does not continue any recipe.
+        assertFalse(registry.isValidPrefix(context.ingredients() + Material.DIRT))
+
+        assertEquals(BrewState.INFUSING, context.state())
+        assertEquals(listOf(Material.HONEY_BOTTLE), context.ingredients())
+        assertEquals(
+            Match.COMPLETE,
+            registry.evaluate(context.ingredients(), Material.SWEET_BERRIES).match
+        )
     }
 }

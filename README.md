@@ -64,7 +64,8 @@ Kotlin ships no built-in lint for them), and on any failing test.
 ## Smoke Test Criteria & Server Baseline
 
 `scripts\smoke-test.ps1` downloads each Paper build, starts it with the plugin installed, polls the
-server log, then stops the server.
+server log, then stops the server. Servers start with `-Doshi.util.wmi.timeout=2000` so a stalled
+host WMI service cannot hang Paper 26.1.2 during its crash-report preload.
 
 **PASS** requires both of:
 
