@@ -649,3 +649,49 @@ The system SHALL keep all player-facing text in `messages.yml` under the section
 #### Scenario: The interaction listeners never write to chat
 - **WHEN** a brewing station answers a player
 - **THEN** the answer is a sound, a particle, or an Action Bar line, and no chat message is sent
+
+### Requirement: The administrator can give a brewed bottle
+The `/brew give <recipe> <tier> [player]` subcommand SHALL require the `brewing.admin` permission, SHALL match the recipe id case-insensitively against the loaded recipes, and SHALL accept only the harvestable tiers `WEAK`, `ARTISAN`, and `BURNT`. The tier `RAW` and every unknown tier SHALL be refused. The bottle SHALL be built by the beverage factory, so it carries the same payload version 1, lore, and potion visibility flags as a bottle harvested from a cauldron.
+
+#### Scenario: A known recipe is given
+- **WHEN** an administrator runs `/brew give <recipe_id> ARTISAN <player>` with a loaded recipe id
+- **THEN** the player receives a bottle of that recipe that carries the payload, lore, and potion flags of a harvested bottle
+
+#### Scenario: An unknown recipe is refused
+- **WHEN** an administrator runs `/brew give` with a recipe id that is not loaded
+- **THEN** no bottle is given and the answer names the unknown recipe
+
+#### Scenario: A tier that cannot be harvested is refused
+- **WHEN** an administrator runs `/brew give <recipe_id> RAW`
+- **THEN** no bottle is given and the answer names `WEAK`, `ARTISAN`, and `BURNT` as the tiers that can be given
+
+#### Scenario: The target player is optional for a player
+- **WHEN** a player runs `/brew give <recipe_id> ARTISAN` without a name
+- **THEN** the bottle goes to that player
+
+#### Scenario: The console must name a player
+- **WHEN** the console runs `/brew give <recipe_id> ARTISAN` without a name
+- **THEN** no bottle is given and the answer asks for the name of an online player
+
+#### Scenario: A full inventory drops the bottle
+- **WHEN** the inventory of the target player is full
+- **THEN** the bottle drops naturally at the location of the target player
+
+### Requirement: The command offers tab completion
+The `/brew` command SHALL offer the subcommands `reload` and `give`, the ids of the loaded recipes, the tiers `WEAK`, `ARTISAN`, and `BURNT`, and the names of the online players as tab completions that match the typed prefix.
+
+#### Scenario: The subcommands are completed
+- **WHEN** an administrator types the first argument of `/brew`
+- **THEN** `reload` and `give` are offered
+
+#### Scenario: The recipes are completed
+- **WHEN** an administrator types the recipe argument of `/brew give`
+- **THEN** the ids of the loaded recipes are offered
+
+#### Scenario: The tiers are completed
+- **WHEN** an administrator types the tier argument of `/brew give`
+- **THEN** `WEAK`, `ARTISAN`, and `BURNT` are offered
+
+#### Scenario: The players are completed
+- **WHEN** an administrator types the player argument of `/brew give`
+- **THEN** the names of the online players are offered

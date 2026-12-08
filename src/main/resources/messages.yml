@@ -15,9 +15,15 @@ feedback:
 
 command:
   no-permission: "<red>You do not have permission to use this command."
-  usage: "<gray>Use <white>/brew reload"
+  usage: "<gray>Use <white>/brew reload <gray>or <white>/brew give <recipe_id> <tier> [player]"
   reload-ok: "<green>Configuration reloaded, <white><count> <green>valid recipes."
   reload-fail: "<red>Configuration reloaded with errors. Check the server console."
+  give-usage: "<gray>Use <white>/brew give <recipe_id> <tier> [player]"
+  give-ok: "<green>Gave <white><tier> <white><recipe> <green>to <white><player><green>."
+  give-unknown-recipe: "<red>No recipe named '<white><recipe><red>. Use <white>/brew give <recipe_id> <tier> [player]."
+  give-unknown-tier: "<red>Tier '<white><tier><red> cannot be given. Use <white>WEAK<red>, <white>ARTISAN<red>, or <white>BURNT<red>."
+  give-player-required: "<red>The console must name an online player."
+  give-unknown-player: "<red>No online player named '<white><player><red>."
 
 item:
   ruined-name: "<red>Scorched Remnant"

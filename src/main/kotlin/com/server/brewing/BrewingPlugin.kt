@@ -65,7 +65,9 @@ class BrewingPlugin : JavaPlugin() {
 
         val command: PluginCommand? = getCommand("brew")
         if (command != null) {
-            command.setExecutor(BrewCommand(this))
+            val brewCommand = BrewCommand(this)
+            command.setExecutor(brewCommand)
+            command.tabCompleter = brewCommand
         }
 
         val interval = pluginConfig.visualTaskIntervalTicks
@@ -281,7 +283,7 @@ class BrewingPlugin : JavaPlugin() {
          * Highest Paper release verified with full testing (smoke test 26.1–26.3 only
          * shows loading, not full behavior). Releases above this show a warning.
          */
-        const val HIGHEST_TESTED_VERSION = "26.2"
+        const val HIGHEST_TESTED_VERSION = "26.3"
 
         @JvmStatic
         internal fun detectUntestedVersion(version: String?): String? {

@@ -1,0 +1,122 @@
+# Artisan Brewing — Roadmap
+
+**Contract:** `openspec/specs/` is the **sole normative source**. `docs/DESIGN.md` and this
+roadmap are narrative: they explain the shape of the work, they never override a spec. When the
+two disagree, the spec wins and this document is the one that is wrong.
+**Baseline:** PaperMC 26+ (`api-version: '26.1'`), Java 25, Kotlin 2.4.21, Gradle 9.9.3, zero NMS,
+zero deprecated APIs.
+
+**Legend**
+
+| Tag | Meaning |
+| :--- | :--- |
+| `[Verified]` | Shipped, covered by the specs, and passing every gate |
+| `[Next]` | Specified closely enough to build next |
+| `[Planned]` | Shape is agreed, details still open |
+| `[Exploratory]` | An idea worth keeping in view, not a commitment |
+
+---
+
+## v1.0 — *The First Steep* `[Verified]`
+
+The whole machine in one release: a water cauldron over a heat source becomes a timed
+thermal-extraction station.
+
+- **Loop.** `IDLE → INFUSING → BREWING → HARVESTED`, with `RUINED` (a wrong pool ingredient) and
+  `BURNT` (over-extraction) as the two spoiled exits.
+- **Curves.** `System.nanoTime()` only — never wall-clock — with per-heat-source speed and window
+  multipliers and a symmetric score around the ideal instant.
+- **Harvest.** Three bottles from one full cauldron, one water level each, effects built with
+  `ambient = false`, `particles = true`, `icon = true`.
+- **Status.** `Ruined • Spoiled` for a ruined batch, `Ruined • Burnt` for a burnt one, each with its
+  own refusal text.
+- **Heat.** Standing in or on the rim of a hot cauldron scalds; only fire resistance, frost walker,
+  and creative or spectator are spared.
+- **Persistence.** `active-sessions.json` with consume-on-load, so a crash can never restore a batch
+  twice.
+- **Admin.** `/brew reload` and `/brew give <recipe> <tier> [player]`.
+- **Support.** Full Paper 26+ support: releases 26.1 through 26.3 are covered by the automatic
+  smoke test, and any newer 26.x release still loads with a warning.
+
+## v1.1 — *Sips, Scents & Vessels* `[Next]`
+
+A bottle becomes a portion, a portion can be smelled, and the vessel decides the portion.
+
+- **Multi-Sip.** `sips_left` and `sips_total` in the payload `ext`. Durations are scaled
+  proportionally inside a fixed total of effect-seconds, so a four-sip bottle is four weaker sips and
+  never more power than one full bottle. The lore shows pips, never seconds.
+- **Aroma Inspection.** Right-clicking an `ITEM_FRAME` or `GLOW_ITEM_FRAME` shows the aroma of the
+  bottle it holds. Sneak-clicking places or rotates the frame without destroying it.
+- **Vessels.** A parametric `vessels.yml`: the Carafe holds four sips, the Traveler's Flask four to
+  six depending on the pour, and a vessel decants into a `GLASS_BOTTLE`. Two brews never mix in one
+  vessel.
+
+## v1.2 — *Terroir & Mortar* `[Planned]`
+
+Where the water came from changes the brew, and preparation changes the ingredient.
+
+- **Modifier pipeline.** Ordered and capped inside `ExtractionEngine`. The pipeline is sampled
+  **once**, at recipe lock, and frozen into `ext.env` so a batch cannot change its own rules.
+  `active-sessions.json` moves to schema v2 to carry it.
+- **Origins.** Sky-exposed rainwater origin (`Long2ByteOpenHashMap` plus `water-origins.json`),
+  altitude, and a Nether speed-versus-window trade-off.
+- **Weather.** Lunar phase and thunderstorm category bonuses.
+- **Preparation.** Grinding through a Crafting Table or Stonecutter, and drying through a Campfire or
+  Smoker, both behind one `IngredientMatcher` abstraction so the session rules stay untouched.
+
+## v1.3 — *Almanac & Cellar* `[Planned]`
+
+Memory for the brewer and age for the barrel.
+
+- **Ownership.** The session `owner_uuid` is separate from whoever harvests it.
+- **Almanac.** A Brewing Almanac in player PDC, rendered with `Player#openBook`. It hints at a
+  recipe without ever printing the ideal second count.
+- **Discoveries.** A RAM-cached `discoveries.json` powers a First Discovery notice.
+- **Naming.** `/brew name <name>` names an `ARTISAN` brew.
+- **Cellar.** Lazy wall-clock aging in opt-in `BARREL`s. `ext.casked_at_epoch` is stamped when the
+  bottle goes into a player inventory or a hopper and evaluated on `InventoryOpenEvent`. A bottle
+  that over-aged warns instead of being destroyed in silence.
+- **Mastery.** A per-player counter that widens the ideal window.
+
+## v1.4 — *Feast & Glaze* `[Planned]`
+
+Looks and taste.
+
+- **Models.** Per-tier (`WEAK`, `ARTISAN`, `BURNT`) and per-vessel custom models through `item_model`
+  and `custom_model_data`, falling back to the vanilla `PotionMeta` RGB colour.
+- **Pairing.** Optional and lightweight: Culinary Pairing hints and a bottle-counted Palate Fatigue
+  on `PlayerItemConsumeEvent`.
+
+## v2.0 — *The Open Guild* `[Planned]`
+
+- **Frozen schema.** The payload `ext` schema stops moving.
+- **API.** `ArtisanBrewingAPI` is exposed through Paper's `ServicesManager`, built incrementally
+  behind `api/` interfaces that start at v1.1.
+
+---
+
+## Cross-Cutting Decisions
+
+| # | Decision | Why |
+| :--- | :--- | :--- |
+| D1 | `owner_uuid` is separate from the harvester | Starting a batch and taking a bottle are different acts; naming and aging belong to the owner |
+| D2 | The modifier pipeline is ordered, capped, and sampled once at recipe lock | A batch must not change its own rules halfway through, and no modifier may run away |
+| D3 | Multi-sip splits a fixed total of effect-seconds | Four sips are four weaker sips, never more power than one bottle |
+| D4 | Every new payload field is registered in `ext` | The schema version stays `v: 1` and old items keep parsing |
+| D5 | Extraction uses `System.nanoTime()`, aging uses wall-clock | A brew must survive a restart; a cask must age while the server is down |
+| D6 | Prepared ingredients match through one `IngredientMatcher` | Grinding and drying must not touch the session rules |
+| D7 | An unknown vessel falls back to the plain `GLASS_BOTTLE` | A missing config never produces a broken item |
+| D8 | A cask ages only inside an opt-in `BARREL` | Nothing changes a bottle without the player asking for it |
+
+## Architectural Guardrails
+
+- **Diegetic-First UX.** The machine answers in sound, particles, and liquid colour. Text never
+  names the next ingredient, the matched recipe, or the ideal second.
+- **Bounded Tick Cost.** The visual task does a constant amount of work per player and per cauldron,
+  reads the world list once, and caches every particle tint and message component.
+- **Zero-Bloat Persistence.** Files hold only what a restart genuinely needs, in plain JSON with a
+  version, and a corrupt file is ignored instead of fatal.
+- **Pure Domain Core.** The extraction curve, the tiers, the score, and the payload are plain Kotlin
+  with no server dependency, so they are testable without a running server.
+- **Safe-by-Default Persistence.** A session is written on disable and consumed on load, a missing
+  file is normal, and nothing is destroyed without a warning.

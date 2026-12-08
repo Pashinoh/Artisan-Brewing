@@ -8,9 +8,9 @@ libraries:
 commands:
   brew:
     description: Artisan Brewing administrator command
-    usage: /brew reload
+    usage: /brew reload | /brew give <recipe_id> <tier> [player]
     permission: brewing.admin
 permissions:
   brewing.admin:
-    description: Manage Artisan Brewing configuration
+    description: Manage Artisan Brewing configuration and give brewed bottles
     default: op

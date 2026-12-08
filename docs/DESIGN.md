@@ -1,8 +1,8 @@
 # Artisan Brewing — Design & Technical Specification
 
-**Status:** Phase 1 implemented and verified — 88 unit tests, smoke test PASS on Paper 26.1.2 / 26.2 / 26.3
+**Status:** v1.0 *The First Steep* implemented and verified — 93 unit tests, smoke test PASS on Paper 26.1.2 / 26.2 / 26.3
 **Baseline:** PaperMC 26.1+ (`api-version: '26.1'`), Java 25, Kotlin 2.4.21, Gradle 9.9.3
-**Contract:** `openspec/specs/` is normative; this document is narrative and never overrides it
+**Contract:** `openspec/specs/` is the **sole normative source**. `docs/DESIGN.md` and `docs/ROADMAP.md` are narrative and never override it; when they disagree, the spec wins.
 
 ## 1. Architecture
 
@@ -125,7 +125,7 @@ The lifecycle publishes `BrewLockedEvent`, `BrewRuinedEvent`, and `BrewHarvested
 ```text
 src/main/kotlin/com/server/brewing/
 ├── BrewingPlugin.kt          // lifecycle, wiring, reload, session restore, version warning
-├── command/BrewCommand.kt    // /brew reload (permission brewing.admin)
+├── command/BrewCommand.kt    // /brew reload and /brew give (permission brewing.admin)
 ├── config/                   // BrewPayload, MessageConfig, PluginConfig, PotionEffectSpec, Recipe, RecipeRegistry
 ├── event/                    // BrewLockedEvent, BrewRuinedEvent, BrewHarvestedEvent
 ├── state/                    // ActiveCauldronRegistry, BrewContext, BrewState, PackedBlockPos, PackedChunkPos, SessionPersistence
@@ -140,18 +140,22 @@ Tests live in `src/test/kotlin/` mirroring the same package layout and cover onl
 
 | File | Content |
 | :--- | :--- |
-| `plugin.yml` | `main: com.server.brewing.BrewingPlugin`, `api-version: '26.1'`, `libraries:` (Kotlin standard library, resolved by the server), command `/brew`, permission `brewing.admin` |
+| `plugin.yml` | `main: com.server.brewing.BrewingPlugin`, `api-version: '26.1'`, `libraries:` (Kotlin standard library, resolved by the server), command `/brew` with the subcommands `reload` and `give`, permission `brewing.admin` |
 | `config.yml` | `visual-task-interval-ticks: 10`, `max-active-cauldrons-per-chunk: 16`, `visual-radius-blocks: 24`, `min-steep-ratio: 0.5`, `high-precision-threshold: 95`, `high-precision-duration-multiplier: 1.25`, `heat-multipliers`, `heat-window-multipliers` |
 | `recipes.yml` | recipe list: `id`, `display_name`, `ingredients` (2–3), `ideal_time_seconds`, `window_seconds`, `color_hex`, `lore`, `effects`, optional `item_model` / `custom_model_data` |
-| `messages.yml` | all MiniMessage in four sections: `hud.*` (status words), `feedback.*` (the six refusals), `command.*` (`/brew reload` answers), `item.*` (beverage name and lore) |
+| `messages.yml` | all MiniMessage in four sections: `hud.*` (status words), `feedback.*` (the six refusals), `command.*` (the answers of `/brew reload` and `/brew give`), `item.*` (beverage name and lore) |
 
-`/brew reload` reloads all three config files without a restart; bad recipes are skipped and logged. `MessageConfig` inspects every entry while loading: a text without a placeholder is deserialized once into an immutable `Component` and reused, so the per-tick Action Bar update costs no MiniMessage parsing; a text with a placeholder is rendered on demand with a `TagResolver` for that call.
+`/brew reload` reloads all three config files without a restart; bad recipes are skipped and logged.
+
+`/brew give <recipe> <tier> [player]` hands out a bottle of a loaded recipe. The recipe id is matched case-insensitively, the tier is one of `WEAK`, `ARTISAN`, or `BURNT` (`RAW` cannot be harvested and is refused), and the target defaults to the sender when a player runs it and must be named when the console runs it. The bottle is built by `BeverageFactory` with the campfire heat source and a representative score, so it carries the same `brewing:payload` version 1, the same five lore lines, and the same potion flags as a bottle taken from a cauldron. It goes into the inventory of the target, or drops at their feet when the inventory is full. The subcommands, recipe ids, tiers, and online players are offered by tab completion.
+
+`MessageConfig` inspects every entry while loading: a text without a placeholder is deserialized once into an immutable `Component` and reused, so the per-tick Action Bar update costs no MiniMessage parsing; a text with a placeholder is rendered on demand with a `TagResolver` for that call.
 
 ## 6. Verification
 
 | Layer | Command |
 | :--- | :--- |
-| Pure unit tests (JUnit 5) — 88 tests | `.\gradlew.bat test --no-daemon` |
+| Pure unit tests (JUnit 5) — 93 tests | `.\gradlew.bat test --no-daemon` |
 | Build gate — warnings as errors, unused imports, jar packaging | `.\gradlew.bat build --no-daemon` |
 | Jar audit — no shaded libraries, no `net/minecraft` references | `powershell -ExecutionPolicy Bypass -File scripts\audit-jar.ps1` |
 | Cross-version load test on Paper 26.1.2 / 26.2 / 26.3 | `powershell -ExecutionPolicy Bypass -File scripts\smoke-test.ps1` |
@@ -197,6 +201,6 @@ Verified from Paper 26.1 vanilla bytecode that the "cauldron **on top of** a hea
 ### A.4 Release policy
 
 - Releases 26.1–26.3 are supported and are in the automatic smoke test (plugin loading).
-- `HIGHEST_TESTED_VERSION = "26.2"`: a newer server stays active but logs a warning naming the server version and the bound.
+- `HIGHEST_TESTED_VERSION = "26.3"`: a newer server stays active but logs a warning naming the server version and the bound.
 - Releases 26.4+ are policy only — the plugin still tries to load, but behaviour is not guaranteed.
 - The deprecation audit must be repeated for each new Paper release; deprecation status changes go into §A.1 before any code uses that API.

@@ -57,11 +57,22 @@ All files live in the plugin data folder `plugins/ArtisanBrewing/`:
 | `recipes.yml` | Recipe presets (ingredients, ideal time, window, color, lore, effects) |
 | `active-sessions.json` | Active `INFUSING` / `BREWING` sessions, written on shutdown and consumed (read then deleted) on startup |
 
+## Administrator Commands
+
+Both subcommands need the `brewing.admin` permission, which operators hold by default.
+
+| Command | Effect |
+| :--- | :--- |
+| `/brew reload` | Reloads `config.yml`, `messages.yml`, and `recipes.yml` without a restart. Invalid recipes are skipped and logged. |
+| `/brew give <recipe> <tier> [player]` | Hands out a bottle of a loaded recipe. The recipe id is matched case-insensitively, the tier is `WEAK`, `ARTISAN`, or `BURNT` (`RAW` cannot be harvested and is refused), and the target defaults to the sender; the console must name an online player. The bottle is built exactly like a harvested one — same payload, lore, and potion flags — and drops at the target's feet when their inventory is full. |
+
+Tab completion offers the subcommands, the loaded recipe ids, the tiers, and the online player names.
+
 ## Build, Audit & Verification Commands
 
 | Gate | Command | Expectation |
 | :--- | :--- | :--- |
-| Unit tests | `.\gradlew.bat test --no-daemon` | 88 JUnit 5 tests, 0 failures |
+| Unit tests | `.\gradlew.bat test --no-daemon` | 93 JUnit 5 tests, 0 failures |
 | Build gate | `.\gradlew.bat build --no-daemon` | warnings as errors, unused-import check, jar packaging |
 | Jar audit | `powershell -ExecutionPolicy Bypass -File scripts\audit-jar.ps1` | `OVERALL: PASS` — no shaded libraries, no `net/minecraft` references |
 | Cross-version load | `powershell -ExecutionPolicy Bypass -File scripts\smoke-test.ps1` | Paper 26.1.2, 26.2, and 26.3 all `PASS` |
@@ -120,5 +131,7 @@ Per-version server logs are written to `build\smoke-logs\<version>.log`.
 
 - [`docs/DESIGN.md`](docs/DESIGN.md) — design and technical specification: gameplay mechanics, state
   machine, extraction math, payload schema, package layout, and the Paper 26.x compatibility appendix.
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) — the release plan from v1.0 *The First Steep* to v2.0
+  *The Open Guild*, with the cross-cutting decisions and the architectural guardrails.
 - [`openspec/specs/`](openspec/specs/) — the normative behavioral contract. Every requirement has
   scenarios, and the specs win over the design document on any conflict.
