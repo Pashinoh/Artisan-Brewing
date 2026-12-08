@@ -409,7 +409,6 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
     private fun takesScald(player: Player): Boolean {
         val boots = player.inventory.boots
         return BrewStation.takesScald(
-            sneaking = player.isSneaking,
             mode = player.gameMode,
             fireResistant = player.hasPotionEffect(PotionEffectType.FIRE_RESISTANCE),
             frostWalkerBoots = boots.getEnchantmentLevel(Enchantment.FROST_WALKER) > 0

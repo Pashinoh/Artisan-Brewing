@@ -149,7 +149,7 @@ class BeverageFactory(messages: MessageConfig) {
         meta.lore(lore(null, QualityTier.BURNT, 0, null, brewer.name, false))
         meta.setEnchantmentGlintOverride(false)
         meta.addCustomEffect(
-            PotionEffect(PotionEffectType.NAUSEA, NAUSEA_TICKS, 0, true, false, false),
+            PotionEffect(PotionEffectType.NAUSEA, NAUSEA_TICKS, 0),
             true
         )
         meta.persistentDataContainer.set(
@@ -312,8 +312,10 @@ class BeverageFactory(messages: MessageConfig) {
         ) {
             for (plan in effectPlan(recipe, tier, durationMultiplier)) {
                 val type = PotionEffectSpec.resolveType(plan.type) ?: continue
+                // The vanilla flags: no ambient glow, visible swirl particles, and
+                // the status icon in the top right of the screen.
                 meta.addCustomEffect(
-                    PotionEffect(type, maxOf(1, plan.durationTicks), plan.amplifier, true, false, false),
+                    PotionEffect(type, maxOf(1, plan.durationTicks), plan.amplifier),
                     true
                 )
             }

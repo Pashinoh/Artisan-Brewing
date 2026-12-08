@@ -74,42 +74,39 @@ object BrewStation {
         cauldron.location.add(0.5, waterLevel(cauldron).coerceAtLeast(1) / 3.0, 0.5)
 
     /**
-     * True when feet standing at [feetY] are inside the water or on the lip of
+     * True when feet standing at [feetY] are inside the water or on the rim of
      * a cauldron whose block starts at [baseY].
      *
-     * The lip sits a little below the top of the block, so feet that are
-     * higher than that are not in the brew.
+     * The rim reaches a little above the top of the block, so a player who
+     * steps on the edge of the cauldron is caught as well.
      *
      * @param baseY  y coordinate of the cauldron block
      * @param feetY  y coordinate of the feet of the player
      */
     @JvmStatic
     fun scaldsFeet(baseY: Double, feetY: Double): Boolean =
-        feetY >= baseY && feetY <= baseY + 1.0 - LIP_REACH
+        feetY >= baseY && feetY <= baseY + RIM_REACH
 
     /**
      * True when a player is exposed to the heat of a cauldron.
      *
-     * A sneaking player keeps out of the brew, a protected or creative player
-     * does not feel the heat.
+     * Only a protected or creative player is spared: sneaking does not help,
+     * because the brew keeps boiling.
      *
-     * @param sneaking         the player is crouching
      * @param mode             game mode of the player
      * @param fireResistant    the player has fire resistance
      * @param frostWalkerBoots the boots of the player carry frost walker
      */
     @JvmStatic
     fun takesScald(
-        sneaking: Boolean,
         mode: GameMode,
         fireResistant: Boolean,
         frostWalkerBoots: Boolean
-    ): Boolean = !sneaking &&
-        mode != GameMode.CREATIVE &&
+    ): Boolean = mode != GameMode.CREATIVE &&
         mode != GameMode.SPECTATOR &&
         !fireResistant &&
         !frostWalkerBoots
 
-    /** Distance of the cauldron lip below the top of its block. */
-    const val LIP_REACH = 0.1
+    /** Height above the block where the rim of the cauldron ends. */
+    const val RIM_REACH = 1.05
 }

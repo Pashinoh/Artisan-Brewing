@@ -86,8 +86,9 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
         }
 
         val context = plugin.sessions().at(block)
-        if (context == null && (material == Material.BUCKET || material == Material.GLASS_BOTTLE)) {
-            // Clean water reclaim: vanilla fills the bucket or the bottle.
+        if (context == null && isIdleWaterAction(material, held)) {
+            // An idle station is not a brewing machine yet: vanilla keeps the
+            // water flowing in and out of it.
             plugin.refreshIdleStation(block)
             return
         }
@@ -108,6 +109,23 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
             else -> addIngredient(player, block, material)
         }
     }
+
+    /**
+     * True when the held item only moves water in or out of the cauldron.
+     *
+     * On a station without a session these actions stay vanilla: a bucket and a
+     * bottle take the clean water, a water bucket and a water potion pour it
+     * back in.
+     */
+    private fun isIdleWaterAction(material: Material, held: ItemStack): Boolean =
+        material == Material.BUCKET ||
+            material == Material.GLASS_BOTTLE ||
+            material == Material.WATER_BUCKET ||
+            (
+                material == Material.POTION &&
+                    isWaterPotion(held) &&
+                    !plugin.recipes().isIngredient(material)
+                )
 
     /**
      * Touches the liquid of a running session: the surface turns and the brew

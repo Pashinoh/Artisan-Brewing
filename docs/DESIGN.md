@@ -1,0 +1,202 @@
+# Artisan Brewing — Design & Technical Specification
+
+**Status:** Phase 1 implemented and verified — 88 unit tests, smoke test PASS on Paper 26.1.2 / 26.2 / 26.3
+**Baseline:** PaperMC 26.1+ (`api-version: '26.1'`), Java 25, Kotlin 2.4.21, Gradle 9.9.3
+**Contract:** `openspec/specs/` is normative; this document is narrative and never overrides it
+
+## 1. Architecture
+
+A water cauldron over a heat source becomes a timed thermal-extraction brewing station: the player forages ingredients, reads the machine by eye and ear, and pulls a bottle at the right moment. No client mod, no resource pack, no NMS. Visuals are vanilla-first — liquid colour via `PotionMeta` RGB, optional glint via `setEnchantmentGlintOverride`, particles, procedural audio. The machine answers with sound, particles, and liquid colour; text only ever appears in the Action Bar, never in chat. Every behavioural rule lives in `openspec/specs/` with its scenarios — the specs win on any conflict.
+
+The loop is one sentence: **insert → lock → wait → pull**. A `BrewContext` holds the session in RAM, `ExtractionEngine` turns elapsed time into a tier, `BeverageFactory` turns a tier into an item.
+
+## 2. Core Extraction Loop
+
+### 2.1 Stations: active versus idle
+
+A block is a **valid brewing station** only if it is a `WATER_CAULDRON` with water level ≥ 1 and exactly one block below it is a lit heat source: `CAMPFIRE` (`lit=true`), `SOUL_CAMPFIRE` (`lit=true`), or `MAGMA_BLOCK`. Water level is read from block data (`Levelled#getLevel()`); the block state class `org.bukkit.block.Cauldron` no longer exists in paper-api 26.1.
+
+| | **Idle station** (no session) | **Active session** (`INFUSING`, `BREWING`, `RUINED`) |
+| :--- | :--- | :--- |
+| Empty `BUCKET` / `GLASS_BOTTLE` | **vanilla** — takes clean water | `BUCKET` dumps the batch, `GLASS_BOTTLE` harvests one bottle |
+| `WATER_BUCKET` / plain water potion | **vanilla** — pours clean water in, level `1 → 2 → 3` | refused with `feedback.refill-blocked` |
+| Ingredient | starts a session | is matched against the recipe |
+| Empty hand | splash particle + sound | stir swirl, or dark smoke when ruined |
+| Surface | one `BUBBLE_POP` + quiet ambient sound every 20 ticks | the brew colour, wisps, celebration, smoke |
+
+Unheated cauldrons, `LAVA_CAULDRON`, and `POWDER_SNOW_CAULDRON` stay **100% vanilla**.
+
+Idle stations are tracked per world in a FastUtil `LongOpenHashSet` inside `ActiveCauldronRegistry`, so the visual task never scans the world for blocks. The set is filled by `CauldronLevelChangeEvent`, by `BlockPlaceEvent` and `BlockIgniteEvent` when a heat source appears underneath, by the end of a session that leaves water behind, and lazily by the first empty-hand touch. It is **self healing**: an entry is dropped when the water empties, the heat dies, or the cauldron breaks.
+
+The off hand never feeds the machine: an `OFF_HAND` interaction on a station block is cancelled before any other handling, and the off-hand item is never consumed. Sneaking with an item that cannot be used at the station cancels the interaction silently, so builders can work around a brew.
+
+**Scalding.** A heated cauldron hurts the player who stands in it. The check runs inside the visual task loop — one block lookup per player per tick, no `PlayerMoveEvent` — and asks whether the feet are inside the water or on the rim: `BrewStation.scaldsFeet` accepts everything from the bottom of the block up to `baseY + 1.05`. A caught player takes **1.0 damage** per visual tick, hears `BLOCK_FIRE_EXTINGUISH` at volume `0.2` and pitch `1.8`, and sees one `BUBBLE_POP`. Under vanilla's 20-tick invulnerability frames that works out to 1 HP per second. Only three kinds of player are spared: **fire resistance**, **boots with frost walker**, and **creative or spectator** mode. Sneaking does **not** spare anyone — the brew keeps boiling.
+
+### 2.2 State machine and matching
+
+| State | Enters when | Timer |
+| :--- | :--- | :--- |
+| `INFUSING` | first valid ingredient inserted; `BrewContext` created in RAM | not running |
+| `BREWING` | collected ingredients match exactly one recipe; recipe locked | running since the lock |
+| `RUINED` | a pool ingredient cannot continue the sequence | frozen at the time of damage |
+| `HARVESTED` | last bottle of the batch drawn; entry removed from the registry | stopped |
+
+Before the first ingredient there is **no entry** in the registry — the cauldron is simply idle. `RecipeRegistry` rejects a preset in which one recipe's ingredient list prefixes another's (including identical lists), logs an error naming **both ids**, and still loads the remaining recipes.
+
+One material is accepted only if a recipe exists whose ingredient list is prefixed by `(collected + material)`. The **global ingredient pool** is the union of the ingredient materials of the accepted recipes, computed once when `recipes.yml` loads. A material **outside** the pool is foreign: rejected silently, **not** consumed, never ruins a session. A **pool** material that fails the prefix match is consumed and moves the session to `RUINED`. An accepted ingredient is consumed one from the hand and returns its crafting remainder to the inventory, or drops it at the player when the inventory is full.
+
+A **spoiled** batch — a `RUINED` session, or a `BREWING` session past `ideal + effective window` — refuses every ingredient before the registry is consulted: the item stays in the hand, the session does not change, no second `BrewRuinedEvent` is published, and the Action Bar shows `feedback.ruined-locked`. The predicate is defined once, in `BrewContext.isSpoiled`, and drives the ingredient guard, the surface colour, the smoke, the status word, and the burnt potion. An input within **250 ms** of the last accepted one is ignored, so a mouse bounce cannot ruin a fresh batch.
+
+### 2.3 Extraction curve, tiers, and score
+
+Extraction time uses the monotonic clock `System.nanoTime()`, never wall-clock time:
+
+$$\text{effective} = (\text{now} - \text{lockNano}) \times \text{heatMultiplier} \qquad \text{effectiveWindow} = \text{window\_seconds} \times \text{heatWindowMultiplier}$$
+
+| Heat source | Speed multiplier | Window multiplier |
+| :--- | :--- | :--- |
+| `CAMPFIRE` | 1.0 | 1.0 |
+| `SOUL_CAMPFIRE` | 0.75 (slower, more forgiving) | 1.25 (wider) |
+| `MAGMA_BLOCK` | 1.4 (faster, brittle) | 0.75 (narrower) |
+
+Both multipliers are configurable in `config.yml`.
+
+- `RAW` — `effective < min-steep-ratio × ideal` (default `0.5`): never produced, the harvest is refused.
+- `WEAK` — threshold ≤ `effective` < `ideal`: first recipe effect only, 50% duration, colour blended 50% to white.
+- `ARTISAN` — `ideal` ≤ `effective` ≤ `ideal + effectiveWindow`: every recipe effect, full duration, full colour, glint.
+- `BURNT` — past the window, or `RUINED`: colour `#4A3B2C`, `NAUSEA` for 300 ticks (15 s).
+
+$$\text{score} = \operatorname{round}\bigl(100 \times (1 - \min(1, |\text{effective} - \text{ideal}| / \text{ideal}))\bigr)$$
+
+Score is 100 only at the ideal instant and falls symmetrically away from it. An `ARTISAN` result with a score of at least `high-precision-threshold` (default 95) extends every effect by `high-precision-duration-multiplier` (default 1.25), marks the item with `★`, and records `potency_bonus` on the payload.
+
+### 2.4 Feedback
+
+The Action Bar belongs to the cauldron the player is looking at: `CauldronVisualTask` resolves `player.getTargetBlockExact(5)` once per player per tick. Particles and sounds are radius-scoped (default 24 blocks) because they are diegetic.
+
+| Tier | Surface |
+| :--- | :--- |
+| `INFUSING` / raw | pale `ENTITY_EFFECT` surface + one `BUBBLE_POP` — never a cloud |
+| weak | pale surface + one `EFFECT` wisp in the surface colour |
+| ripe | one-time chime + a burst of four `HAPPY_VILLAGER`, then saturated surface + one villager every 20 ticks |
+| burnt / ruined | murky surface + one `SMOKE` wisp every 30 ticks |
+
+Every surface particle uses the tight offsets `0.16 / 0.02 / 0.16`, so nothing bursts past the rim. `Particle.EFFECT` carries a `Particle.Spell`, built once with the colour — on the recipe for the ripe tint, on the cached session tint otherwise — so the loop allocates no particle data. Paper rejects a missing or mistyped particle data object with `missing required data class org.bukkit.Particle$Spell`.
+
+The acoustic curve tells the player how far the brew has come without a number: bubble pitch `0.6` while raw, rising linearly from `0.9` to `1.4` across the weak band, `1.6` at the ripe tier, plus a lava pop during the final 15% of the ripe window.
+
+The status word never spoils the recipe. A raw brew shows `hud.simmering` with the whole seconds left, and only to a player who looks at the cauldron; a weak or ripe brew shows the same neutral `hud.ready` `Brewing • Ready to bottle` with no second count; a burnt or ruined brew shows `hud.ruined` `Ruined • Burnt`. A transient refusal (`feedback.*`) owns the Action Bar for **1.5 seconds** through `HudPriorityLock`, so the status line cannot overwrite it, and a refusal to pull a raw brew reads `Still simmering` with no countdown — the timing stays a guess.
+
+Every sound volume, sound pitch, particle offset, particle count, and cadence lives in the pure `SensoryCues` object, so the feel of the machine is tuned in one file and testable without a server. In a chunk with more than six cauldrons the surface particle count drops from four to one, and idle cauldrons bubble every 40 ticks instead of 20 and stay silent.
+
+### 2.5 Harvesting and the item
+
+`GLASS_BOTTLE` on a `BREWING` or `RUINED` session gives one bottle and consumes the glass, but it removes **one water level**: a full cauldron yields up to three bottles from one batch, and the extraction clock keeps running between them. Harvesting on `INFUSING` is rejected without consuming the bottle — the bottle only taps the glass (`BLOCK_GLASS_HIT`, volume `0.4`, pitch `0.7`).
+
+The lore of a finished bottle tells the story in five lines: the recipe flavour text in italic gray, a blank line, one merged line with the tier name, the score, and the precision bonus, the heat source in title case, and the brewer. The statistic lines carry no italic decoration and **no lore line carries a second count**. `<score>` is a tag MiniMessage knows on its own, so `MessageConfig` lists it as a reserved placeholder and resolves it with `Placeholder.unparsed`.
+
+Potion effects use the vanilla visibility flags — no ambient glow, visible swirl particles, and the status icon in the top right of the screen — so several drinks can be active at once without their effects hiding each other.
+
+An empty `BUCKET` on an active session cancels **and clears** the batch in one click: the cauldron becomes `Material.CAULDRON` and the bucket stays **empty**, because infused brew water cannot be reclaimed as clean water. A `WATER_BUCKET` cannot refill a station that carries a session.
+
+### 2.6 Persistence and events
+
+On `onDisable()` the plugin writes the active `INFUSING` and `BREWING` sessions to `plugins/ArtisanBrewing/active-sessions.json` (schema `v: 1`), recording the world UUID, the block coordinates, the state, the recipe ID, the heat source, the collected ingredients, the number of bottles already drawn, and `elapsed_nanos`. On `onEnable()` the file is read and **deleted immediately** — consume-on-load, so a crash during startup can never restore the same batch twice — and the lock timestamp is rebuilt as `System.nanoTime() - elapsed_nanos`, so the extraction clock pauses while the server is down. A session whose world or recipe no longer exists is dropped; a session in an unloaded chunk is validated lazily when that chunk loads.
+
+The lifecycle publishes `BrewLockedEvent`, `BrewRuinedEvent`, and `BrewHarvestedEvent` from the same call sites that mutate the session, so a listener can never observe a state the session itself does not have.
+
+## 3. Payload PDC v1
+
+`BeverageFactory` stores one key `brewing:payload` (`PersistentDataType.STRING`) containing versioned JSON:
+
+```json
+{
+  "v": 1, "recipe_id": "honey_sweet_tea", "quality": "ARTISAN", "score": 100,
+  "brewer_uuid": "00000000-0000-0000-0000-000000000000", "brewer_name": "Pashinoh",
+  "brewed_at_epoch": 1796028420, "heat_source": "CAMPFIRE",
+  "ext": { "batch_index": 1, "potency_bonus": 1.25 }
+}
+```
+
+`BrewPayload.parse` rejects foreign versions and corrupted payloads as `null` without throwing, so an item with corrupt metadata still behaves like a normal item. The `ext` object carries `batch_index` on every harvested bottle and `potency_bonus` on every high-precision bottle; it stays empty for a ruined item that never had a recipe.
+
+## 4. Package layout
+
+```text
+src/main/kotlin/com/server/brewing/
+├── BrewingPlugin.kt          // lifecycle, wiring, reload, session restore, version warning
+├── command/BrewCommand.kt    // /brew reload (permission brewing.admin)
+├── config/                   // BrewPayload, MessageConfig, PluginConfig, PotionEffectSpec, Recipe, RecipeRegistry
+├── event/                    // BrewLockedEvent, BrewRuinedEvent, BrewHarvestedEvent
+├── state/                    // ActiveCauldronRegistry, BrewContext, BrewState, PackedBlockPos, PackedChunkPos, SessionPersistence
+├── engine/                   // BeverageFactory, BrewStation, ExtractionEngine, HeatSource, QualityTier, SensoryCues
+├── listener/                 // CauldronInteractListener, CauldronProtectionListener
+└── task/                     // CauldronVisualTask, HudPriorityLock
+```
+
+Tests live in `src/test/kotlin/` mirroring the same package layout and cover only the pure domain: the extraction curve and tiers, recipe matching and the ingredient pool, the spoiled state, the station geometry and scald rules, the payload schema, session persistence, and the packed coordinates.
+
+## 5. Resources & configuration
+
+| File | Content |
+| :--- | :--- |
+| `plugin.yml` | `main: com.server.brewing.BrewingPlugin`, `api-version: '26.1'`, `libraries:` (Kotlin standard library, resolved by the server), command `/brew`, permission `brewing.admin` |
+| `config.yml` | `visual-task-interval-ticks: 10`, `max-active-cauldrons-per-chunk: 16`, `visual-radius-blocks: 24`, `min-steep-ratio: 0.5`, `high-precision-threshold: 95`, `high-precision-duration-multiplier: 1.25`, `heat-multipliers`, `heat-window-multipliers` |
+| `recipes.yml` | recipe list: `id`, `display_name`, `ingredients` (2–3), `ideal_time_seconds`, `window_seconds`, `color_hex`, `lore`, `effects`, optional `item_model` / `custom_model_data` |
+| `messages.yml` | all MiniMessage in four sections: `hud.*` (status words), `feedback.*` (the five refusals), `command.*` (`/brew reload` answers), `item.*` (beverage name and lore) |
+
+`/brew reload` reloads all three config files without a restart; bad recipes are skipped and logged. `MessageConfig` inspects every entry while loading: a text without a placeholder is deserialized once into an immutable `Component` and reused, so the per-tick Action Bar update costs no MiniMessage parsing; a text with a placeholder is rendered on demand with a `TagResolver` for that call.
+
+## 6. Verification
+
+| Layer | Command |
+| :--- | :--- |
+| Pure unit tests (JUnit 5) — 88 tests | `.\gradlew.bat test --no-daemon` |
+| Build gate — warnings as errors, unused imports, jar packaging | `.\gradlew.bat build --no-daemon` |
+| Jar audit — no shaded libraries, no `net/minecraft` references | `powershell -ExecutionPolicy Bypass -File scripts\audit-jar.ps1` |
+| Cross-version load test on Paper 26.1.2 / 26.2 / 26.3 | `powershell -ExecutionPolicy Bypass -File scripts\smoke-test.ps1` |
+| Normative spec validation | `openspec validate --all --strict` |
+
+Gameplay that cannot be asserted from a unit test — the ruin path, the graduated harvest, the clean water reclaim and refill, the idle bubbles, the peak chime, the simmering countdown, the crosshair-targeted status, and the scalding — is verified manually on a local Paper 26.1.2 server (`gradlew runServer`).
+
+## A. Appendix — Paper 26.x compatibility
+
+### A.1 Forbidden deprecated APIs
+
+| Method | Replacement used by plugin |
+| :--- | :--- |
+| `PotionMeta#setBasePotionData(PotionData)` | `setBasePotionType(PotionType)` |
+| `PotionMeta#getBasePotionData()` | `getBasePotionType()` |
+| `PotionMeta#hasCustomName()` | `ItemMeta#customName(Component)` |
+| `PotionMeta#getCustomName()` | `ItemMeta#customName(Component)` |
+| `PotionMeta#setCustomName(String)` | `ItemMeta#customName(Component)` |
+| `PotionMeta#setMainEffect(PotionEffectType)` | `PotionMeta#addCustomEffect` |
+| `ItemMeta#setCustomModelData(Integer)` | `setCustomModelDataComponent(CustomModelDataComponent)` |
+| `PotionEffectType#getByName(String)` | `Registry.EFFECT` (used in `PotionEffectSpec.resolveType`) |
+| `CauldronLevelChangeEvent#getOldLevel()` / `#getNewLevel()` | `Levelled#getLevel()` from the block data |
+
+The first five are **deprecated for removal** (`@Deprecated(forRemoval = true)` on paper-api 26.1.2); the rest are deprecated without that flag. Both kinds are forbidden. **Enforcement:** the Kotlin compiler runs with `allWarningsAsErrors`, so any deprecated Java API called from Kotlin fails the build. Kotlin has no unused-import lint, so the `checkUnusedImports` Gradle task covers that case and is wired into `check`.
+
+### A.2 Runtime library provisioning
+
+The plugin is written in Kotlin, so the Kotlin standard library must be on the server's plugin classpath. It is declared in `src/main/resources/plugin.yml`:
+
+```yaml
+libraries:
+  - org.jetbrains.kotlin:kotlin-stdlib:2.4.21
+```
+
+Paper resolves it from Maven Central on first load and caches it under the server's `libraries/` directory. The standard library is **not** bundled in the plugin jar — `scripts\audit-jar.ps1` confirms zero `org/jetbrains/**` entries. The primitive collection library `it.unimi.dsi:fastutil` is a **compile-scope dependency of paper-api** and Paper ships it in its own runtime library folder, so the plugin never bundles a copy of it either — the audit confirms zero `it/**` entries.
+
+> **Operational note.** A server with no outbound network access to Maven Central must pre-seed `kotlin-stdlib:2.4.21` (and its transitive `org.jetbrains:annotations:13.0`) into the Paper library cache. This is the only user-visible behavior change introduced by the Kotlin migration.
+
+### A.3 Cauldron placement above heat sources
+
+Verified from Paper 26.1 vanilla bytecode that the "cauldron **on top of** a heat source" model holds: `BlockItem.place` performs no support-block rejection, `BlockState.canSurvive` returns `true` unconditionally, the cauldron blocks do not override `canSurvive` or `updateShape`, and the campfire only intercepts cooking input — `CAULDRON` is not cooking input. `CAULDRON` may therefore be placed directly above `CAMPFIRE`, `SOUL_CAMPFIRE`, and `MAGMA_BLOCK`.
+
+### A.4 Release policy
+
+- Releases 26.1–26.3 are supported and are in the automatic smoke test (plugin loading).
+- `HIGHEST_TESTED_VERSION = "26.2"`: a newer server stays active but logs a warning naming the server version and the bound.
+- Releases 26.4+ are policy only — the plugin still tries to load, but behaviour is not guaranteed.
+- The deprecation audit must be repeated for each new Paper release; deprecation status changes go into §A.1 before any code uses that API.

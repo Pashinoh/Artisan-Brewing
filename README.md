@@ -29,17 +29,20 @@ thermal-extraction brewing station. No client mod, no resource pack required, no
 - `WEAK` carries only the first recipe effect, `ARTISAN` carries all of them, and a score of 95 or more
   makes the brew `★ High Precision` with 25% longer effects.
 - A heated cauldron without a session bubbles quietly, and its clean water can still be taken with a
-  bucket or a bottle.
+  bucket or a bottle — or poured back in with a water bucket or a water potion.
 - The status word follows the player's crosshair, and active sessions survive a server restart.
 - The brew counts down while it simmers — but only for the player who is looking at the cauldron — then
   every ripe-looking tier shows the same `Ready to bottle` word, so the perfect moment has to be read
   from the color, the pitch, and the particles. A brew that burned through its window says `Ruined`.
-- A hot cauldron scalds the player who stands in it: one point of damage, a hiss, and a bubble pop.
-  Sneaking, fire resistance, frost walker boots, and creative or spectator mode spare the player.
+- A hot cauldron scalds the player who stands in it or on its rim: one point of damage, a hiss, and a
+  bubble pop. Fire resistance, frost walker boots, and creative or spectator mode spare the player —
+  sneaking does not.
+- Every effect on a drink shows its HUD icon and its swirl particles, so several drinks can be active
+  at once.
 - The machine answers in sound and light: an accepted ingredient splashes, a locked recipe simmers, and
   no text ever names the next ingredient or the matched recipe.
 
-The full rules live in [`docs/design.md`](docs/design.md) and the normative contract in
+The full rules live in [`docs/DESIGN.md`](docs/DESIGN.md) and the normative contract in
 [`openspec/specs/`](openspec/specs/).
 
 ## Runtime Files
@@ -55,6 +58,14 @@ All files live in the plugin data folder `plugins/ArtisanBrewing/`:
 
 ## Build, Audit & Verification Commands
 
+| Gate | Command | Expectation |
+| :--- | :--- | :--- |
+| Unit tests | `.\gradlew.bat test --no-daemon` | 88 JUnit 5 tests, 0 failures |
+| Build gate | `.\gradlew.bat build --no-daemon` | warnings as errors, unused-import check, jar packaging |
+| Jar audit | `powershell -ExecutionPolicy Bypass -File scripts\audit-jar.ps1` | `OVERALL: PASS` — no shaded libraries, no `net/minecraft` references |
+| Cross-version load | `powershell -ExecutionPolicy Bypass -File scripts\smoke-test.ps1` | Paper 26.1.2, 26.2, and 26.3 all `PASS` |
+| Spec validation | `openspec validate --all --strict` | 3 specs passed, 0 failed |
+
 ```powershell
 # Compile with allWarningsAsErrors, run checkUnusedImports, execute the JUnit 5 test suite
 .\gradlew.bat build --no-daemon
@@ -69,6 +80,10 @@ powershell -ExecutionPolicy Bypass -File scripts\smoke-test.ps1
 `.\gradlew.bat build --no-daemon` fails the build on any compiler warning (Kotlin
 `allWarningsAsErrors = true`), on any unused import (the `checkUnusedImports` Gradle task, since
 Kotlin ships no built-in lint for them), and on any failing test.
+
+The test suite holds only fast, pure-domain JUnit 5 tests with no server mocking: the extraction
+curve and quality tiers, recipe matching and the ingredient pool, the spoiled state, the station
+geometry and scald rules, the payload schema, session persistence, and the packed coordinates.
 
 ## Smoke Test Criteria & Server Baseline
 
@@ -102,7 +117,7 @@ Per-version server logs are written to `build\smoke-logs\<version>.log`.
 
 ## Navigation
 
-- [`docs/design.md`](docs/design.md) — design and technical specification: gameplay mechanics, state
+- [`docs/DESIGN.md`](docs/DESIGN.md) — design and technical specification: gameplay mechanics, state
   machine, extraction math, payload schema, package layout, and the Paper 26.x compatibility appendix.
 - [`openspec/specs/`](openspec/specs/) — the normative behavioral contract. Every requirement has
   scenarios, and the specs win over the design document on any conflict.

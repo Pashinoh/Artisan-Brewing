@@ -205,7 +205,7 @@ The system SHALL allow any player to add ingredients to the active cauldron, and
 - **THEN** player B's name and UUID are recorded as the brewer on the payload of the resulting item
 
 ### Requirement: Vanilla interaction isolation
-The system SHALL cancel vanilla interactions on a cauldron that is a brewing station, including the action of scooping water with a bottle, filling the cauldron with a water bucket, and putting items into the cauldron, directing all interactions to the brewing machine. While a brewing session is active the cauldron SHALL NOT be refilled with a water bucket. A cauldron without a session SHALL NOT cancel an empty `BUCKET` or a `GLASS_BOTTLE`, so clean water can be taken from it.
+The system SHALL cancel vanilla interactions on a cauldron that carries a brewing session, including the action of scooping water with a bottle, filling the cauldron with a water bucket, and putting items into the cauldron, directing all interactions to the brewing machine. While a session is active the cauldron SHALL NOT be refilled with a water bucket or a plain water potion.
 
 #### Scenario: A bottle does not scoop water
 - **WHEN** a player uses `GLASS_BOTTLE` on a brewing station cauldron in state `BREWING`
@@ -219,9 +219,20 @@ The system SHALL cancel vanilla interactions on a cauldron that is a brewing sta
 - **WHEN** a player uses a `WATER_BUCKET` on a brewing station cauldron that has an active session
 - **THEN** the cauldron water level does not increase and the brewing session is left intact
 
+### Requirement: An idle station stays vanilla
+A heated cauldron that carries no brewing session SHALL NOT cancel an empty `BUCKET`, a `GLASS_BOTTLE`, a `WATER_BUCKET`, or a plain water potion. The clean water can be taken from it and poured back into it, and the cauldron stays registered as an idle station.
+
 #### Scenario: An idle station gives its clean water back
 - **WHEN** a player uses an empty `BUCKET` or a `GLASS_BOTTLE` on a heated cauldron that carries no brewing session
 - **THEN** the system does not cancel the interaction, so vanilla fills the bucket or the bottle with clean water
+
+#### Scenario: An idle station takes clean water back
+- **WHEN** a player uses a `WATER_BUCKET` or a plain water potion on a heated cauldron that carries no brewing session
+- **THEN** the system does not cancel the interaction, so vanilla fills the cauldron one water level higher and the cauldron stays registered as an idle station
+
+#### Scenario: An idle station stays idle after a refill
+- **WHEN** a player pours clean water into an idle heated cauldron
+- **THEN** the cauldron keeps its idle registration and keeps bubbling
 
 ### Requirement: Off-hand interactions never feed the station
 The system SHALL cancel an `OFF_HAND` interaction on a brewing-station block before any other handling, and SHALL never consume the item in the off hand. The off hand never becomes an ingredient and never changes the session.
@@ -260,12 +271,20 @@ The system SHALL answer an empty main-hand interaction without any text: an idle
 - **WHEN** a player right-clicks a water cauldron that stands above no lit heat source
 - **THEN** the system changes nothing and shows no text
 
-### Requirement: A plain water potion cannot refill the station
-The system SHALL report `refill-blocked` for a potion whose base potion type is `WATER`, `MUNDANE`, `THICK`, or `AWKWARD` before any recipe evaluation, unless that material is itself an ingredient in the global pool.
+### Requirement: A plain water potion cannot refill an active station
+The system SHALL report `refill-blocked` for a potion whose base potion type is `WATER`, `MUNDANE`, `THICK`, or `AWKWARD` before any recipe evaluation, when the cauldron carries a brewing session, unless that material is itself an ingredient in the global pool. A cauldron without a session SHALL NOT cancel that potion, so vanilla pours the clean water into the cauldron.
 
-#### Scenario: A water potion is refused
-- **WHEN** a player right-clicks a brewing station with a plain water potion
+#### Scenario: A water potion is refused on an active station
+- **WHEN** a player right-clicks a brewing station that carries a session with a plain water potion
 - **THEN** the system refuses the refill, leaves the water level unchanged, and reports the refusal in the Action Bar
+
+#### Scenario: A water potion fills an idle station
+- **WHEN** a player right-clicks a heated cauldron that carries no session with a plain water potion
+- **THEN** the system does not cancel the interaction, so vanilla fills the cauldron one water level higher
+
+#### Scenario: An ingredient potion is never a refill
+- **WHEN** `POTION` is declared as an ingredient in the global pool
+- **THEN** a plain water potion of that material is treated as an ingredient and not as a refill
 
 ### Requirement: Ingredient containers return their remainder
 The system SHALL return the crafting remainder of a consumed ingredient to the player, adding it to the inventory when there is room and dropping it at the player when the inventory is full. A remainder of `AIR` means the ingredient leaves no container.
@@ -364,19 +383,23 @@ The system SHALL track every `WATER_CAULDRON` with a water level of at least one
 - **THEN** the system drops that cauldron from the idle tracking and stops bubbling on it
 
 ### Requirement: Hot cauldrons scald the players who stand in them
-The system SHALL check, inside its visual task loop, whether a player stands inside the water or on the lip of a heated cauldron. Such a player SHALL take one point of damage, SHALL hear the fire extinguish sound at volume 0.2 and pitch 1.8, and SHALL see one bubble pop. A sneaking player, a player with fire resistance, a player whose boots carry frost walker, and a player in creative or spectator mode SHALL be spared.
+The system SHALL check, inside its visual task loop, whether a player stands inside the water or on the rim of a heated cauldron. Such a player SHALL take one point of damage, SHALL hear the fire extinguish sound at volume 0.2 and pitch 1.8, and SHALL see one bubble pop. A player with fire resistance, a player whose boots carry frost walker, and a player in creative or spectator mode SHALL be spared. A sneaking player SHALL NOT be spared.
 
 #### Scenario: Standing in the brew scalds
 - **WHEN** a player stands inside the water of a cauldron above an active heat source
 - **THEN** the player takes damage, hears the fire extinguish sound, and sees one bubble pop
 
-#### Scenario: The lip of the cauldron scalds
-- **WHEN** a player stands on the lip of a cauldron above an active heat source
+#### Scenario: The rim of the cauldron scalds
+- **WHEN** a player stands on the rim of a cauldron above an active heat source
 - **THEN** the player takes damage, hears the fire extinguish sound, and sees one bubble pop
 
 #### Scenario: A protected player is spared
-- **WHEN** a player who is sneaking, fire resistant, wearing frost walker boots, or in creative or spectator mode stands in a heated cauldron
+- **WHEN** a player who is fire resistant, wearing frost walker boots, or in creative or spectator mode stands in a heated cauldron
 - **THEN** the player takes no damage
+
+#### Scenario: A sneaking player is not spared
+- **WHEN** a sneaking player stands in a heated cauldron
+- **THEN** the player takes damage like any other player
 
 #### Scenario: A cold cauldron is harmless
 - **WHEN** a player stands in a water cauldron that stands above no heat source
@@ -452,6 +475,17 @@ The system SHALL apply only the first effect in the recipe's `effects` list for 
 #### Scenario: A burnt brew carries only nausea
 - **WHEN** a `BURNT` beverage is created
 - **THEN** the item carries only the nausea effect and no recipe effect
+
+### Requirement: The effects of a drink are visible
+Every potion effect on a brewed beverage SHALL be created with the vanilla visibility flags: not ambient, with particles, and with an icon. The icon SHALL show in the status area of the player, and the swirl particles SHALL render and blend with the effects of any other active potion.
+
+#### Scenario: The status icon shows
+- **WHEN** a player drinks a brewed beverage that carries an effect
+- **THEN** the effect shows its icon in the status area and its swirl particles around the player
+
+#### Scenario: A burnt brew shows its nausea
+- **WHEN** a player drinks a burnt or ruined beverage
+- **THEN** the nausea effect shows its icon and its particles for 15 seconds
 
 ### Requirement: High precision brews
 An `ARTISAN` result whose score reaches `high-precision-threshold` SHALL extend every effect duration by `high-precision-duration-multiplier`, SHALL mark the item name and lore with `★`, and SHALL record `potency_bonus` in the extension object of the payload. The default `high-precision-threshold` SHALL be `95` and the default `high-precision-duration-multiplier` SHALL be `1.25`.
