@@ -677,8 +677,23 @@ The `/brew give <recipe> <tier> [player]` subcommand SHALL require the `brewing.
 - **WHEN** the inventory of the target player is full
 - **THEN** the bottle drops naturally at the location of the target player
 
+### Requirement: The administrator can inspect a brewed bottle
+The `/brew info` subcommand SHALL require the `brewing.admin` permission, SHALL read the `brewing:payload` data of the item in the sender's main hand, and SHALL print the parsed fields `recipe_id`, `quality`, `score`, `heat_source`, `brewer_name`, and every entry of `ext` in chat. An item without a brew payload SHALL be refused by name, and the console SHALL be refused because it has no hand.
+
+#### Scenario: A brewed bottle is inspected
+- **WHEN** an administrator runs `/brew info` while holding a brewed bottle
+- **THEN** the chat shows the recipe id, the quality, the score, the heat source, the brewer name, and the extension entries
+
+#### Scenario: An item without a payload is refused
+- **WHEN** an administrator runs `/brew info` while holding an item that carries no brew payload
+- **THEN** no field is printed and the answer names the missing payload
+
+#### Scenario: The console cannot inspect an item
+- **WHEN** the console runs `/brew info`
+- **THEN** no field is printed and the answer says that only a player can inspect an item in their hand
+
 ### Requirement: The command offers tab completion
-The `/brew` command SHALL offer the subcommands `reload` and `give`, the ids of the loaded recipes, the tiers `WEAK`, `ARTISAN`, and `BURNT`, and the names of the online players as tab completions that match the typed prefix.
+The `/brew` command SHALL offer the subcommands `reload`, `give`, and `info`, the ids of the loaded recipes, the tiers `WEAK`, `ARTISAN`, and `BURNT`, and the names of the online players as tab completions that match the typed prefix.
 
 #### Scenario: The subcommands are completed
 - **WHEN** an administrator types the first argument of `/brew`

@@ -83,6 +83,11 @@ class RecipeRegistry {
 
     fun all(): List<Recipe> = recipes.values.toList()
 
+    /**
+     * Number of distinct ingredients in the pool of the loaded recipes.
+     */
+    fun ingredientPoolSize(): Int = globalIngredientPool.size
+
     fun byId(id: String?): Recipe? {
         if (id == null) {
             return null

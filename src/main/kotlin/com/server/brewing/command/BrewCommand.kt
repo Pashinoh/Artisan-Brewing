@@ -1,18 +1,22 @@
 package com.server.brewing.command
 
 import com.server.brewing.BrewingPlugin
+import com.server.brewing.config.BrewPayload
+import com.server.brewing.engine.BeverageFactory
 import com.server.brewing.engine.HeatSource
 import com.server.brewing.engine.QualityTier
 import java.util.Locale
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder
+import org.bukkit.NamespacedKey
 import org.bukkit.command.Command
 import org.bukkit.command.CommandExecutor
 import org.bukkit.command.CommandSender
 import org.bukkit.command.TabCompleter
 import org.bukkit.entity.Player
+import org.bukkit.persistence.PersistentDataType
 
 /**
- * Command `/brew reload` and `/brew give <recipe> <tier> [player]`.
+ * Command `/brew reload`, `/brew give <recipe> <tier> [player]`, and `/brew info`.
  */
 class BrewCommand(private val plugin: BrewingPlugin) : CommandExecutor, TabCompleter {
 
@@ -30,10 +34,10 @@ class BrewCommand(private val plugin: BrewingPlugin) : CommandExecutor, TabCompl
             plugin.messages().send(sender, "command.usage")
             return true
         }
-        return if (args[0].equals("reload", ignoreCase = true)) {
-            reload(sender)
-        } else {
-            give(sender, args)
+        return when {
+            args[0].equals("reload", ignoreCase = true) -> reload(sender)
+            args[0].equals("give", ignoreCase = true) -> give(sender, args)
+            else -> info(sender)
         }
     }
 
@@ -63,7 +67,62 @@ class BrewCommand(private val plugin: BrewingPlugin) : CommandExecutor, TabCompl
             if (clean) "command.reload-ok" else "command.reload-fail",
             Placeholder.unparsed("count", plugin.recipes().all().size.toString())
         )
+        plugin.logger.info("Artisan Brewing configuration reloaded (${plugin.stateSummary()}).")
         return true
+    }
+
+    /**
+     * Shows the payload of the item in the sender's main hand.
+     */
+    private fun info(sender: CommandSender): Boolean {
+        val player = sender as? Player
+        if (player == null) {
+            plugin.messages().send(sender, "command.info-player-required")
+            return true
+        }
+        val meta = player.inventory.itemInMainHand.itemMeta
+        val json = meta?.persistentDataContainer?.get(PAYLOAD_KEY, PersistentDataType.STRING)
+        val payload = BrewPayload.parse(json)
+        if (payload == null) {
+            plugin.messages().send(sender, "command.info-not-brew")
+            return true
+        }
+        plugin.messages().send(sender, "command.info-header")
+        infoField(sender, "recipe_id", payload.recipeId)
+        infoField(sender, "quality", payload.quality)
+        infoField(sender, "score", payload.score.toString())
+        infoField(sender, "heat_source", payload.heatSource)
+        infoField(sender, "brewer_name", payload.brewerName)
+        val ext = payload.ext.orEmpty()
+        if (ext.isEmpty()) {
+            plugin.messages().send(sender, "command.info-empty")
+        } else {
+            for (key in ext.keys.sorted()) {
+                infoField(sender, key, formatValue(ext[key]))
+            }
+        }
+        return true
+    }
+
+    /**
+     * One payload field in the chat.
+     */
+    private fun infoField(sender: CommandSender, field: String, value: String?) {
+        plugin.messages().send(
+            sender,
+            "command.info-field",
+            Placeholder.unparsed("field", field),
+            Placeholder.unparsed("value", value ?: "-")
+        )
+    }
+
+    /**
+     * A readable form of an extension value; JSON numbers arrive as doubles.
+     */
+    private fun formatValue(value: Any?): String = when (value) {
+        null -> "-"
+        is Double -> if (value == value.toLong().toDouble()) value.toLong().toString() else value.toString()
+        else -> value.toString()
     }
 
     /**
@@ -175,8 +234,13 @@ class BrewCommand(private val plugin: BrewingPlugin) : CommandExecutor, TabCompl
     private companion object {
         const val PERMISSION = "brewing.admin"
 
-        val SUBCOMMANDS = listOf("reload", "give")
+        val SUBCOMMANDS = listOf("reload", "give", "info")
 
         val TIER_NAMES = listOf("WEAK", "ARTISAN", "BURNT")
+
+        val PAYLOAD_KEY: NamespacedKey =
+            requireNotNull(NamespacedKey.fromString(BeverageFactory.PAYLOAD_KEY)) {
+                "invalid payload key: ${BeverageFactory.PAYLOAD_KEY}"
+            }
     }
 }

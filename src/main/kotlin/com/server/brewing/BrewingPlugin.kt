@@ -58,7 +58,7 @@ class BrewingPlugin : JavaPlugin() {
         sessions = ActiveCauldronRegistry(pluginConfig.maxActiveCauldronsPerChunk)
         beverages = BeverageFactory(loadedMessages)
         persistence = SessionPersistence(dataFolder)
-        restoreSessions()
+        val restored = restoreSessions()
 
         server.pluginManager.registerEvents(CauldronInteractListener(this), this)
         server.pluginManager.registerEvents(CauldronProtectionListener(this), this)
@@ -76,7 +76,10 @@ class BrewingPlugin : JavaPlugin() {
         Bukkit.getScheduler().runTaskTimer(this, task, interval.toLong(), interval.toLong())
 
         warnOnUnknownServerVersion()
-        logger.info("Artisan Brewing active (${loadedRecipes.all().size} recipes loaded).")
+        logger.info(
+            "Artisan Brewing active (${pluginMeta.version}, ${loadedRecipes.all().size} recipes loaded, " +
+                "${loadedRecipes.ingredientPoolSize()} ingredients in the pool, $restored sessions restored)."
+        )
     }
 
     override fun onDisable() {
@@ -92,19 +95,19 @@ class BrewingPlugin : JavaPlugin() {
 
     /**
      * Restores the sessions that were active when the server was last stopped.
+     *
+     * @return the number of restored sessions
      */
-    private fun restoreSessions() {
-        val registry = sessions ?: return
-        val store = persistence ?: return
+    private fun restoreSessions(): Int {
+        val registry = sessions ?: return 0
+        val store = persistence ?: return 0
         var restored = 0
         for (record in store.load()) {
             val context = restoreContext(record) ?: continue
             registry.register(context)
             restored++
         }
-        if (restored > 0) {
-            logger.info("Restored $restored active brewing session(s).")
-        }
+        return restored
     }
 
     /**
@@ -170,18 +173,30 @@ class BrewingPlugin : JavaPlugin() {
         reloadConfig()
         pluginConfig = PluginConfig.load(config)
 
-        messages.load(readYaml("messages.yml"))
+        val missingMessages = messages.load(readYaml("messages.yml"))
+        if (missingMessages > 0) {
+            logger.warning(
+                "messages.yml is missing $missingMessages key(s); the packaged messages are used for them."
+            )
+        }
 
         val recipesYaml = readYaml("recipes.yml")
         val result = recipes.load(recipesYaml)
         for (error in result.errors) {
             logger.severe(error)
         }
-        if (result.errors.isEmpty()) {
-            logger.info("Recipes loaded: ${result.recipes.size} valid recipes.")
-        }
         warnUnknownEffectTypes()
         return result.errors.isEmpty()
+    }
+
+    /**
+     * One-line summary of the loaded state for the console log.
+     */
+    fun stateSummary(): String {
+        val loaded = recipes.all().size
+        val pool = recipes.ingredientPoolSize()
+        val active = sessions?.all()?.size ?: 0
+        return "$loaded recipes loaded, $pool ingredients in the pool, $active active sessions"
     }
 
     /**

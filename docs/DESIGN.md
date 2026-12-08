@@ -1,12 +1,12 @@
 # Artisan Brewing — Design & Technical Specification
 
-**Status:** v1.0 *The First Steep* implemented and verified — 93 unit tests, smoke test PASS on Paper 26.1.2 / 26.2 / 26.3
+**Status:** v0.8.0 *The First Steep* implemented and verified — 104 unit tests, smoke test PASS on Paper 26.1.2 / 26.2 / 26.3
 **Baseline:** PaperMC 26.1+ (`api-version: '26.1'`), Java 25, Kotlin 2.4.21, Gradle 9.9.3
 **Contract:** `openspec/specs/` is the **sole normative source**. `docs/DESIGN.md` and `docs/ROADMAP.md` are narrative and never override it; when they disagree, the spec wins.
 
 ## 1. Architecture
 
-A water cauldron over a heat source becomes a timed thermal-extraction brewing station: the player forages ingredients, reads the machine by eye and ear, and pulls a bottle at the right moment. No client mod, no resource pack, no NMS. Visuals are vanilla-first — liquid colour via `PotionMeta` RGB, optional glint via `setEnchantmentGlintOverride`, particles, procedural audio. The machine answers with sound, particles, and liquid colour; text only ever appears in the Action Bar, never in chat. Every behavioural rule lives in `openspec/specs/` with its scenarios — the specs win on any conflict.
+A water cauldron over a heat source becomes a timed thermal-extraction brewing station: the player forages ingredients, reads the machine by eye and ear, and pulls a bottle at the right moment. No client mod, no resource pack, no NMS. Visuals are vanilla-first — liquid colour via `PotionMeta` RGB, optional glint via `setEnchantmentGlintOverride`, particles, procedural audio. The machine answers with sound, particles, and liquid colour; during play text only ever appears in the Action Bar, never in chat — only the administrator commands answer in chat. Every behavioural rule lives in `openspec/specs/` with its scenarios — the specs win on any conflict.
 
 The loop is one sentence: **insert → lock → wait → pull**. A `BrewContext` holds the session in RAM, `ExtractionEngine` turns elapsed time into a tier, `BeverageFactory` turns a tier into an item.
 
@@ -125,7 +125,7 @@ The lifecycle publishes `BrewLockedEvent`, `BrewRuinedEvent`, and `BrewHarvested
 ```text
 src/main/kotlin/com/server/brewing/
 ├── BrewingPlugin.kt          // lifecycle, wiring, reload, session restore, version warning
-├── command/BrewCommand.kt    // /brew reload and /brew give (permission brewing.admin)
+├── command/BrewCommand.kt    // /brew reload, /brew give, /brew info (permission brewing.admin)
 ├── config/                   // BrewPayload, MessageConfig, PluginConfig, PotionEffectSpec, Recipe, RecipeRegistry
 ├── event/                    // BrewLockedEvent, BrewRuinedEvent, BrewHarvestedEvent
 ├── state/                    // ActiveCauldronRegistry, BrewContext, BrewState, PackedBlockPos, PackedChunkPos, SessionPersistence
@@ -140,14 +140,20 @@ Tests live in `src/test/kotlin/` mirroring the same package layout and cover onl
 
 | File | Content |
 | :--- | :--- |
-| `plugin.yml` | `main: com.server.brewing.BrewingPlugin`, `api-version: '26.1'`, `libraries:` (Kotlin standard library, resolved by the server), command `/brew` with the subcommands `reload` and `give`, permission `brewing.admin` |
+| `plugin.yml` | `main: com.server.brewing.BrewingPlugin`, `version` injected from the Gradle project version, `api-version: '26.1'`, `license: GPL-3.0`, `libraries:` (Kotlin standard library, resolved by the server), command `/brew` with the subcommands `reload`, `give`, and `info`, permission `brewing.admin` |
 | `config.yml` | `visual-task-interval-ticks: 10`, `max-active-cauldrons-per-chunk: 16`, `visual-radius-blocks: 24`, `min-steep-ratio: 0.5`, `high-precision-threshold: 95`, `high-precision-duration-multiplier: 1.25`, `heat-multipliers`, `heat-window-multipliers` |
-| `recipes.yml` | recipe list: `id`, `display_name`, `ingredients` (2–3), `ideal_time_seconds`, `window_seconds`, `color_hex`, `lore`, `effects`, optional `item_model` / `custom_model_data` |
-| `messages.yml` | all MiniMessage in four sections: `hud.*` (status words), `feedback.*` (the six refusals), `command.*` (the answers of `/brew reload` and `/brew give`), `item.*` (beverage name and lore) |
+| `recipes.yml` | recipe list: `id`, `display_name`, `ingredients` (2–3), `ideal_time_seconds`, `window_seconds`, `color_hex`, `lore`, `effects`, optional `item_model` / `custom_model_data`; six starter presets are shipped, two- and three-ingredient sequences with ideal times from 45 to 120 seconds |
+| `messages.yml` | all MiniMessage in four sections: `hud.*` (status words), `feedback.*` (the six refusals), `command.*` (the answers of `/brew reload`, `/brew give`, and `/brew info`), `item.*` (beverage name and lore) |
 
 `/brew reload` reloads all three config files without a restart; bad recipes are skipped and logged.
 
-`/brew give <recipe> <tier> [player]` hands out a bottle of a loaded recipe. The recipe id is matched case-insensitively, the tier is one of `WEAK`, `ARTISAN`, or `BURNT` (`RAW` cannot be harvested and is refused), and the target defaults to the sender when a player runs it and must be named when the console runs it. The bottle is built by `BeverageFactory` with the campfire heat source and a representative score, so it carries the same `brewing:payload` version 1, the same five lore lines, and the same potion flags as a bottle taken from a cauldron. It goes into the inventory of the target, or drops at their feet when the inventory is full. The subcommands, recipe ids, tiers, and online players are offered by tab completion.
+`/brew give <recipe> <tier> [player]` hands out a bottle of a loaded recipe. The recipe id is matched case-insensitively, the tier is one of `WEAK`, `ARTISAN`, or `BURNT` (`RAW` cannot be harvested and is refused), and the target defaults to the sender when a player runs it and must be named when the console runs it. The bottle is built by `BeverageFactory` with the campfire heat source and a representative score, so it carries the same `brewing:payload` version 1, the same five lore lines, and the same potion flags as a bottle taken from a cauldron. It goes into the inventory of the target, or drops at their feet when the inventory is full.
+
+`/brew info` reads the `brewing:payload` key of the item in the sender's main hand and prints the parsed fields — `recipe_id`, `quality`, `score`, `heat_source`, `brewer_name`, and every entry of `ext` — in chat, so an administrator can debug a bottle without a database.
+
+The subcommands, recipe ids, tiers, and online players are offered by tab completion.
+
+`config.yml` and `messages.yml` are read with a built-in default for every key, and a `messages.yml` written for an older release is completed from the messages packaged with the plugin, so a missing key never leaves an administrator with a raw key name in chat. Startup and `/brew reload` log one line with the loaded recipe count, the ingredient pool size, and the number of sessions.
 
 `MessageConfig` inspects every entry while loading: a text without a placeholder is deserialized once into an immutable `Component` and reused, so the per-tick Action Bar update costs no MiniMessage parsing; a text with a placeholder is rendered on demand with a `TagResolver` for that call.
 
@@ -155,7 +161,7 @@ Tests live in `src/test/kotlin/` mirroring the same package layout and cover onl
 
 | Layer | Command |
 | :--- | :--- |
-| Pure unit tests (JUnit 5) — 93 tests | `.\gradlew.bat test --no-daemon` |
+| Pure unit tests (JUnit 5) — 104 tests | `.\gradlew.bat test --no-daemon` |
 | Build gate — warnings as errors, unused imports, jar packaging | `.\gradlew.bat build --no-daemon` |
 | Jar audit — no shaded libraries, no `net/minecraft` references | `powershell -ExecutionPolicy Bypass -File scripts\audit-jar.ps1` |
 | Cross-version load test on Paper 26.1.2 / 26.2 / 26.3 | `powershell -ExecutionPolicy Bypass -File scripts\smoke-test.ps1` |
@@ -200,6 +206,8 @@ Verified from Paper 26.1 vanilla bytecode that the "cauldron **on top of** a hea
 
 ### A.4 Release policy
 
+- The plugin release version has one source of truth: `version` in `build.gradle.kts`. `processResources` injects it into `plugin.yml`, and the runtime reads it back from the plugin meta (`PluginMeta#getVersion`, not the deprecated `PluginDescriptionFile#getVersion`). The jar is built as `artisan-brewing-<version>.jar`.
+- The data schemas are versioned separately and stay at the integer `1`: the `brewing:payload` item data and the `active-sessions.json` file. A release never changes a data version without a migration.
 - Releases 26.1–26.3 are supported and are in the automatic smoke test (plugin loading).
 - `HIGHEST_TESTED_VERSION = "26.3"`: a newer server stays active but logs a warning naming the server version and the bound.
 - Releases 26.4+ are policy only — the plugin still tries to load, but behaviour is not guaranteed.

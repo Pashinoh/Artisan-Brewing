@@ -31,6 +31,21 @@ The system SHALL declare `api-version` with value `26.1` in the plugin descripti
 - **WHEN** the plugin is installed on Paper with a version older than 26.1
 - **THEN** the server rejects the plugin with an unsupported API version message
 
+### Requirement: The release version has a single source of truth
+The system SHALL take the plugin release version from the build configuration, SHALL inject it into the plugin description file, and SHALL read it at runtime from the plugin meta instead of the deprecated description file. The build SHALL name the jar after that version, so a released artifact carries the version it was built from.
+
+#### Scenario: The description file carries the build version
+- **WHEN** the plugin jar is built
+- **THEN** the plugin description file carries the version of the build
+
+#### Scenario: The runtime reads the version from the plugin meta
+- **WHEN** the plugin reads its own version at runtime
+- **THEN** it reads the version from the plugin meta and not from the deprecated description file
+
+#### Scenario: The artifact is named after the version
+- **WHEN** the plugin jar is built
+- **THEN** the jar is named after the project and the release version
+
 ### Requirement: Deprecated API ban
 The system SHALL not use APIs marked deprecated or scheduled for removal, and SHALL treat those APIs as unavailable even if present in the 26.1 baseline.
 

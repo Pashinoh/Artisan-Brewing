@@ -15,7 +15,7 @@ feedback:
 
 command:
   no-permission: "<red>You do not have permission to use this command."
-  usage: "<gray>Use <white>/brew reload <gray>or <white>/brew give <recipe_id> <tier> [player]"
+  usage: "<gray>Use <white>/brew reload<gray>, <white>/brew give <recipe_id> <tier> [player]<gray>, or <white>/brew info"
   reload-ok: "<green>Configuration reloaded, <white><count> <green>valid recipes."
   reload-fail: "<red>Configuration reloaded with errors. Check the server console."
   give-usage: "<gray>Use <white>/brew give <recipe_id> <tier> [player]"
@@ -24,6 +24,11 @@ command:
   give-unknown-tier: "<red>Tier '<white><tier><red> cannot be given. Use <white>WEAK<red>, <white>ARTISAN<red>, or <white>BURNT<red>."
   give-player-required: "<red>The console must name an online player."
   give-unknown-player: "<red>No online player named '<white><player><red>."
+  info-header: "<gray>Brew payload"
+  info-field: "<gray><field>: <white><value>"
+  info-empty: "<gray>No extension data."
+  info-not-brew: "<red>The item in your main hand carries no Artisan Brewing payload."
+  info-player-required: "<red>Only a player can inspect an item in their hand."
 
 item:
   ruined-name: "<red>Scorched Remnant"

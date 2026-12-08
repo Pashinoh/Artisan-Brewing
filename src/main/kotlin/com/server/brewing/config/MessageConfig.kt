@@ -5,6 +5,7 @@ import net.kyori.adventure.text.minimessage.MiniMessage
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import org.bukkit.command.CommandSender
 import org.bukkit.configuration.file.FileConfiguration
+import org.bukkit.configuration.file.YamlConfiguration
 import org.bukkit.entity.Player
 
 /**
@@ -23,7 +24,16 @@ class MessageConfig {
     private val raw = mutableMapOf<String, String>()
     private val compiled = mutableMapOf<String, Component>()
 
-    fun load(config: FileConfiguration) {
+    /**
+     * Loads the messages of the server file.
+     *
+     * Every key the server file misses is taken from the messages packaged with
+     * the plugin, so a file written for an older release keeps working when a
+     * new release adds messages.
+     *
+     * @return the number of keys taken from the packaged messages
+     */
+    fun load(config: FileConfiguration): Int {
         raw.clear()
         compiled.clear()
         for (key in config.getKeys(true)) {
@@ -36,6 +46,18 @@ class MessageConfig {
                 compiled[key] = miniMessage.deserialize(text)
             }
         }
+        var filled = 0
+        for ((key, text) in packagedMessages()) {
+            if (raw.containsKey(key)) {
+                continue
+            }
+            raw[key] = text
+            if (!hasPlaceholder(text)) {
+                compiled[key] = miniMessage.deserialize(text)
+            }
+            filled++
+        }
+        return filled
     }
 
     fun has(key: String): Boolean = raw.containsKey(key)
@@ -70,6 +92,21 @@ class MessageConfig {
 
     fun actionBar(target: Player, key: String, vararg placeholders: TagResolver) {
         target.sendActionBar(get(key, *placeholders))
+    }
+
+    /**
+     * The messages packaged with the plugin, used as the fallback for a server
+     * file that misses a key.
+     */
+    private fun packagedMessages(): Map<String, String> {
+        val stream = MessageConfig::class.java.getResourceAsStream("/messages.yml") ?: return emptyMap()
+        return stream.bufferedReader().use { reader ->
+            val yaml = YamlConfiguration()
+            yaml.load(reader)
+            yaml.getKeys(true)
+                .filter { yaml.isString(it) }
+                .associateWith { yaml.getString(it, "") ?: "" }
+        }
     }
 
     /**

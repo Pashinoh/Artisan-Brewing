@@ -41,7 +41,7 @@ class RecipeMatchingTest {
         val result = registry().evaluate(listOf(Material.HONEY_BOTTLE), Material.SWEET_BERRIES)
 
         assertEquals(Match.COMPLETE, result.match)
-        assertEquals("tea", result.recipe!!.id)
+        assertEquals("tea", requireNotNull(result.recipe).id)
     }
 
     @Test

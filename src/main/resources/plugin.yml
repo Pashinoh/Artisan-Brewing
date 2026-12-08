@@ -3,14 +3,15 @@ version: '${version}'
 main: com.server.brewing.BrewingPlugin
 api-version: '26.1'
 description: Artisan brewing plugin for PaperMC 26.x
+license: GPL-3.0
 libraries:
   - org.jetbrains.kotlin:kotlin-stdlib:2.4.21
 commands:
   brew:
     description: Artisan Brewing administrator command
-    usage: /brew reload | /brew give <recipe_id> <tier> [player]
+    usage: /brew reload | /brew give <recipe_id> <tier> [player] | /brew info
     permission: brewing.admin
 permissions:
   brewing.admin:
-    description: Manage Artisan Brewing configuration and give brewed bottles
+    description: Manage Artisan Brewing configuration, give bottles, and inspect payloads
     default: op

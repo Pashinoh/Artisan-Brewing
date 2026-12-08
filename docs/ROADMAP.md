@@ -17,7 +17,7 @@ zero deprecated APIs.
 
 ---
 
-## v1.0 — *The First Steep* `[Verified]`
+## v0.8.0 — *The First Steep* `[Verified]`
 
 The whole machine in one release: a water cauldron over a heat source becomes a timed
 thermal-extraction station.
@@ -34,11 +34,11 @@ thermal-extraction station.
   and creative or spectator are spared.
 - **Persistence.** `active-sessions.json` with consume-on-load, so a crash can never restore a batch
   twice.
-- **Admin.** `/brew reload` and `/brew give <recipe> <tier> [player]`.
+- **Admin.** `/brew reload`, `/brew give <recipe> <tier> [player]`, and `/brew info`.
 - **Support.** Full Paper 26+ support: releases 26.1 through 26.3 are covered by the automatic
   smoke test, and any newer 26.x release still loads with a warning.
 
-## v1.1 — *Sips, Scents & Vessels* `[Next]`
+## v0.8.5 — *Sips, Scents & Vessels* `[Next]`
 
 A bottle becomes a portion, a portion can be smelled, and the vessel decides the portion.
 
@@ -51,7 +51,7 @@ A bottle becomes a portion, a portion can be smelled, and the vessel decides the
   six depending on the pour, and a vessel decants into a `GLASS_BOTTLE`. Two brews never mix in one
   vessel.
 
-## v1.2 — *Terroir & Mortar* `[Planned]`
+## v0.9.0 — *Terroir & Mortar* `[Planned]`
 
 Where the water came from changes the brew, and preparation changes the ingredient.
 
@@ -62,15 +62,18 @@ Where the water came from changes the brew, and preparation changes the ingredie
   altitude, and a Nether speed-versus-window trade-off.
 - **Weather.** Lunar phase and thunderstorm category bonuses.
 - **Preparation.** Grinding through a Crafting Table or Stonecutter, and drying through a Campfire or
-  Smoker, both behind one `IngredientMatcher` abstraction so the session rules stay untouched.
+  Smoker, both behind one `IngredientMatcher` abstraction so the session rules stay untouched. The
+  matcher also accepts custom PDC tags or `item_model` keys, so ingredients from other plugins can
+  join a recipe.
 
-## v1.3 — *Almanac & Cellar* `[Planned]`
+## v0.9.5 — *Almanac & Cellar* `[Planned]`
 
 Memory for the brewer and age for the barrel.
 
 - **Ownership.** The session `owner_uuid` is separate from whoever harvests it.
 - **Almanac.** A Brewing Almanac in player PDC, rendered with `Player#openBook`. It hints at a
-  recipe without ever printing the ideal second count.
+  recipe without ever printing the ideal second count. An external unlock service and the admin
+  command `/brew unlock <player> <recipe>` open recipes for quest and dungeon integrations.
 - **Discoveries.** A RAM-cached `discoveries.json` powers a First Discovery notice.
 - **Naming.** `/brew name <name>` names an `ARTISAN` brew.
 - **Cellar.** Lazy wall-clock aging in opt-in `BARREL`s. `ext.casked_at_epoch` is stamped when the
@@ -78,7 +81,7 @@ Memory for the brewer and age for the barrel.
   that over-aged warns instead of being destroyed in silence.
 - **Mastery.** A per-player counter that widens the ideal window.
 
-## v1.4 — *Feast & Glaze* `[Planned]`
+## v0.9.8 — *Feast & Glaze* `[Planned]`
 
 Looks and taste.
 
@@ -87,11 +90,13 @@ Looks and taste.
 - **Pairing.** Optional and lightweight: Culinary Pairing hints and a bottle-counted Palate Fatigue
   on `PlayerItemConsumeEvent`.
 
-## v2.0 — *The Open Guild* `[Planned]`
+## v1.0.0 — *The Open Guild* `[Planned]`
 
 - **Frozen schema.** The payload `ext` schema stops moving.
 - **API.** `ArtisanBrewingAPI` is exposed through Paper's `ServicesManager`, built incrementally
-  behind `api/` interfaces that start at v1.1.
+  behind `api/` interfaces that start at v0.8.5. The API reads brew PDC attributes (`quality`,
+  `score`, `owner_uuid`, `potency_bonus`) and lets other plugins subscribe to the lifecycle events
+  `BrewHarvestedEvent`, `BrewSippedEvent`, and `FirstDiscoveryEvent`.
 
 ---
 
@@ -104,7 +109,7 @@ Looks and taste.
 | D3 | Multi-sip splits a fixed total of effect-seconds | Four sips are four weaker sips, never more power than one bottle |
 | D4 | Every new payload field is registered in `ext` | The schema version stays `v: 1` and old items keep parsing |
 | D5 | Extraction uses `System.nanoTime()`, aging uses wall-clock | A brew must survive a restart; a cask must age while the server is down |
-| D6 | Prepared ingredients match through one `IngredientMatcher` | Grinding and drying must not touch the session rules |
+| D6 | Prepared ingredients match through one `IngredientMatcher` | Grinding and drying must not touch the session rules, and other plugins need the same door |
 | D7 | An unknown vessel falls back to the plain `GLASS_BOTTLE` | A missing config never produces a broken item |
 | D8 | A cask ages only inside an opt-in `BARREL` | Nothing changes a bottle without the player asking for it |
 

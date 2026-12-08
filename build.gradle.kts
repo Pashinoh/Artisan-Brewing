@@ -6,7 +6,11 @@ plugins {
 }
 
 group = "com.server"
-version = "0.1.0"
+version = "0.8.0"
+
+base {
+    archivesName.set("artisan-brewing")
+}
 
 kotlin {
     jvmToolchain(25)

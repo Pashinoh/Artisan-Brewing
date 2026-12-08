@@ -470,7 +470,7 @@ class RecipeRegistryTest {
             )
         )
 
-        val recipe = result.recipes["tea"]!!
+        val recipe = requireNotNull(result.recipes["tea"])
         assertEquals(recipe.color.red, recipe.spell.getColor().red)
         assertEquals(recipe.color.green, recipe.spell.getColor().green)
         assertEquals(recipe.color.blue, recipe.spell.getColor().blue)

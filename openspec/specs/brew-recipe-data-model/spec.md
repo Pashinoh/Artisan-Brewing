@@ -72,6 +72,17 @@ The system SHALL load all valid recipes when `recipes.yml` contains invalid reci
 - **WHEN** an administrator runs the configuration reload command after fixing `recipes.yml`
 - **THEN** the system reloads recipes without requiring a server restart
 
+### Requirement: Missing configuration keys fall back to the built-in defaults
+The system SHALL read every setting of `config.yml` with its built-in default, so a file that misses a key keeps the default value. The system SHALL fill every message key that the server file of `messages.yml` misses with the message packaged with the plugin, so a file written for an older release keeps working. The number of filled keys SHALL be reported to the console.
+
+#### Scenario: A configuration file misses a setting
+- **WHEN** `config.yml` does not define a setting
+- **THEN** the system uses the built-in default of that setting
+
+#### Scenario: A message file misses a key
+- **WHEN** the server file of `messages.yml` does not define a key that the packaged messages define
+- **THEN** the system uses the packaged message for that key and reports the number of filled keys to the console
+
 ### Requirement: Versioned payload on the beverage item
 The system SHALL store payload data on beverage items as a single versioned value containing the schema version, recipe ID, quality tier, score, brewer UUID and name, brew time, heat source, and extension object. The extension object SHALL record the bottle's 1-based batch index as `batch_index` and a high-precision brew's duration multiplier as `potency_bonus`, and SHALL be an empty object when neither applies. Payload reading SHALL reject payloads whose version number is unknown.
 
@@ -115,3 +126,10 @@ The system SHALL ship recipe presets that each declare at least two distinct pot
 #### Scenario: A shipped preset declares several effects
 - **WHEN** the shipped `recipes.yml` presets are inspected
 - **THEN** every preset declares at least two potion effects of distinct types
+
+### Requirement: Shipped preset coverage
+The system SHALL ship five to six recipe presets, SHALL spread their ideal steeping times over a range of at least forty-five seconds, and SHALL include both two-ingredient and three-ingredient sequences. The set SHALL cover the fast, the middle, and the slow heat of the three supported heat sources, so every heat source has a preset with a comfortable window.
+
+#### Scenario: The shipped presets cover the heat ladder
+- **WHEN** the shipped `recipes.yml` presets are inspected
+- **THEN** the set holds five or six presets with ideal times spread over at least forty-five seconds, and it contains both two-ingredient and three-ingredient sequences

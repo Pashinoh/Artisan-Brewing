@@ -25,13 +25,13 @@ class BrewPayloadTest {
         val parsed = BrewPayload.parse(sample().toJson())
 
         assertNotNull(parsed)
-        val payload = parsed!!
+        val payload = requireNotNull(parsed)
         assertEquals("honey_sweet_tea", payload.recipeId)
         assertEquals("ARTISAN", payload.quality)
         assertEquals(97, payload.score)
         assertEquals("Pashinoh", payload.brewerName)
         assertEquals("CAMPFIRE", payload.heatSource)
-        assertTrue(payload.ext!!.isEmpty())
+        assertTrue(requireNotNull(payload.ext).isEmpty())
     }
 
     @Test
