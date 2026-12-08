@@ -237,8 +237,9 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
      */
     private fun addIngredient(player: Player, block: Block, material: Material) {
         val context = plugin.sessions().at(block)
-        if (context != null && spoilsIngredients(context)) {
-            feedback(player, "feedback.ruined-locked")
+        val refusal = if (context == null) null else spoilRefusal(context)
+        if (refusal != null) {
+            feedback(player, refusal)
             player.playSound(
                 block.location,
                 Sound.BLOCK_FIRE_EXTINGUISH,
@@ -285,19 +286,29 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
     }
 
     /**
-     * True when the session refuses new ingredients because it is ruined or
-     * because its brew burned through the ripening window.
+     * The message key of the refusal when the session refuses new ingredients,
+     * or null when the session still accepts them.
+     *
+     * A ruined batch was spoiled by a wrong ingredient, a burnt batch by the
+     * extraction window, and the player is told which one it was.
      */
-    private fun spoilsIngredients(context: BrewContext): Boolean {
-        val recipe = context.recipe() ?: return context.state() == BrewState.RUINED
-        val heat = context.heatSource() ?: return false
+    private fun spoilRefusal(context: BrewContext): String? {
+        if (context.state() == BrewState.RUINED) {
+            return "feedback.ruined-locked"
+        }
+        val recipe = context.recipe() ?: return null
+        val heat = context.heatSource() ?: return null
         val config = plugin.pluginConfig()
         val effective = ExtractionEngine.effectiveElapsedSeconds(
             context.elapsedNanos(),
             config.multiplier(heat)
         )
         val window = recipe.windowTimeSeconds * config.windowMultiplier(heat)
-        return context.isSpoiled(effective, recipe.idealTimeSeconds, window)
+        return if (context.isSpoiled(effective, recipe.idealTimeSeconds, window)) {
+            "feedback.burnt-locked"
+        } else {
+            null
+        }
     }
 
     /**
@@ -310,12 +321,13 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
         material: Material,
         result: RecipeRegistry.MatchResult
     ) {
-        consumeOne(player)
-        giveRemainder(player, material)
         if (result.match == RecipeRegistry.Match.COMPLETE) {
-            val recipe = result.recipe!!
+            val recipe = result.recipe ?: return
+            val heat = BrewStation.heatSourceOf(block) ?: return
+            consumeOne(player)
+            giveRemainder(player, material)
             context.addIngredient(material)
-            context.lock(recipe, BrewStation.heatSourceOf(block)!!)
+            context.lock(recipe, heat)
             context.markInput(System.nanoTime())
             player.playSound(
                 block.location,
@@ -328,6 +340,8 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
             )
             return
         }
+        consumeOne(player)
+        giveRemainder(player, material)
         if (result.match == RecipeRegistry.Match.ACCEPTED) {
             context.addIngredient(material)
             context.markInput(System.nanoTime())

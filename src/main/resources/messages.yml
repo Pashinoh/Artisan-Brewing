@@ -2,13 +2,15 @@ hud:
   infusing: "<gray>Infusing"
   simmering: "<#F16D34>Simmering <gray>(<remaining>s)"
   ready: "<#F16D34>Brewing <gray>• <white>Ready to bottle"
-  ruined: "<red>Ruined <gray>• <dark_gray>Burnt"
+  ruined: "<red>Ruined <gray>• <dark_gray>Spoiled"
+  burnt: "<red>Ruined <gray>• <dark_gray>Burnt"
 
 feedback:
   too-early: "<#F16D34>Still simmering"
   refill-blocked: "<red>This cauldron is a brewing station. It cannot be refilled."
   batch-dumped: "<red>Batch dumped. Infused brew water cannot be taken back as clean water."
-  ruined-locked: "<red>This batch is gone. Empty the cauldron before adding more ingredients."
+  ruined-locked: "<red>This batch is spoiled. Empty the cauldron before adding more ingredients."
+  burnt-locked: "<red>This brew burned through its window. Empty the cauldron before adding more ingredients."
   cauldron-limit: "<red>Active brewing cauldrons in this chunk already reached the limit of <white><limit>."
 
 command:

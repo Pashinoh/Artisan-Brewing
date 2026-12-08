@@ -45,7 +45,7 @@ Before the first ingredient there is **no entry** in the registry — the cauldr
 
 One material is accepted only if a recipe exists whose ingredient list is prefixed by `(collected + material)`. The **global ingredient pool** is the union of the ingredient materials of the accepted recipes, computed once when `recipes.yml` loads. A material **outside** the pool is foreign: rejected silently, **not** consumed, never ruins a session. A **pool** material that fails the prefix match is consumed and moves the session to `RUINED`. An accepted ingredient is consumed one from the hand and returns its crafting remainder to the inventory, or drops it at the player when the inventory is full.
 
-A **spoiled** batch — a `RUINED` session, or a `BREWING` session past `ideal + effective window` — refuses every ingredient before the registry is consulted: the item stays in the hand, the session does not change, no second `BrewRuinedEvent` is published, and the Action Bar shows `feedback.ruined-locked`. The predicate is defined once, in `BrewContext.isSpoiled`, and drives the ingredient guard, the surface colour, the smoke, the status word, and the burnt potion. An input within **250 ms** of the last accepted one is ignored, so a mouse bounce cannot ruin a fresh batch.
+A **spoiled** batch — a `RUINED` session, or a `BREWING` session past `ideal + effective window` — refuses every ingredient before the registry is consulted: the item stays in the hand, the session does not change, no second `BrewRuinedEvent` is published, and the Action Bar shows the refusal — `feedback.ruined-locked` for a ruined batch, `feedback.burnt-locked` for a burnt one. The predicate is defined once, in `BrewContext.isSpoiled`, and drives the ingredient guard, the surface colour, the smoke, the status word, and the burnt potion. An input within **250 ms** of the last accepted one is ignored, so a mouse bounce cannot ruin a fresh batch.
 
 ### 2.3 Extraction curve, tiers, and score
 
@@ -85,7 +85,7 @@ Every surface particle uses the tight offsets `0.16 / 0.02 / 0.16`, so nothing b
 
 The acoustic curve tells the player how far the brew has come without a number: bubble pitch `0.6` while raw, rising linearly from `0.9` to `1.4` across the weak band, `1.6` at the ripe tier, plus a lava pop during the final 15% of the ripe window.
 
-The status word never spoils the recipe. A raw brew shows `hud.simmering` with the whole seconds left, and only to a player who looks at the cauldron; a weak or ripe brew shows the same neutral `hud.ready` `Brewing • Ready to bottle` with no second count; a burnt or ruined brew shows `hud.ruined` `Ruined • Burnt`. A transient refusal (`feedback.*`) owns the Action Bar for **1.5 seconds** through `HudPriorityLock`, so the status line cannot overwrite it, and a refusal to pull a raw brew reads `Still simmering` with no countdown — the timing stays a guess.
+The status word never spoils the recipe. A raw brew shows `hud.simmering` with the whole seconds left, and only to a player who looks at the cauldron; a weak or ripe brew shows the same neutral `hud.ready` `Brewing • Ready to bottle` with no second count. A ruined batch shows `hud.ruined` `Ruined • Spoiled`, and a burnt batch shows `hud.burnt` `Ruined • Burnt`. A transient refusal (`feedback.*`) owns the Action Bar for **1.5 seconds** through `HudPriorityLock`, so the status line cannot overwrite it, and a refusal to pull a raw brew reads `Still simmering` with no countdown — the timing stays a guess. A spoiled batch also refuses every ingredient with its own words: a ruined batch reads `This batch is spoiled…` and a burnt batch reads `This brew burned through its window…`.
 
 Every sound volume, sound pitch, particle offset, particle count, and cadence lives in the pure `SensoryCues` object, so the feel of the machine is tuned in one file and testable without a server. In a chunk with more than six cauldrons the surface particle count drops from four to one, and idle cauldrons bubble every 40 ticks instead of 20 and stay silent.
 
@@ -95,7 +95,7 @@ Every sound volume, sound pitch, particle offset, particle count, and cadence li
 
 The lore of a finished bottle tells the story in five lines: the recipe flavour text in italic gray, a blank line, one merged line with the tier name, the score, and the precision bonus, the heat source in title case, and the brewer. The statistic lines carry no italic decoration and **no lore line carries a second count**. `<score>` is a tag MiniMessage knows on its own, so `MessageConfig` lists it as a reserved placeholder and resolves it with `Placeholder.unparsed`.
 
-Potion effects use the vanilla visibility flags — no ambient glow, visible swirl particles, and the status icon in the top right of the screen — so several drinks can be active at once without their effects hiding each other.
+Potion effects are built with the explicit visibility flags `ambient = false`, `particles = true`, `icon = true`, so the inventory shows the dark-gray potion border instead of the beacon style one, the status icon appears in the top right of the screen, and the swirl particles blend with the effects of any other active potion. The flags are set explicitly because the three argument constructor of Paper 26.1 assumes an ambient effect.
 
 An empty `BUCKET` on an active session cancels **and clears** the batch in one click: the cauldron becomes `Material.CAULDRON` and the bucket stays **empty**, because infused brew water cannot be reclaimed as clean water. A `WATER_BUCKET` cannot refill a station that carries a session.
 
@@ -143,7 +143,7 @@ Tests live in `src/test/kotlin/` mirroring the same package layout and cover onl
 | `plugin.yml` | `main: com.server.brewing.BrewingPlugin`, `api-version: '26.1'`, `libraries:` (Kotlin standard library, resolved by the server), command `/brew`, permission `brewing.admin` |
 | `config.yml` | `visual-task-interval-ticks: 10`, `max-active-cauldrons-per-chunk: 16`, `visual-radius-blocks: 24`, `min-steep-ratio: 0.5`, `high-precision-threshold: 95`, `high-precision-duration-multiplier: 1.25`, `heat-multipliers`, `heat-window-multipliers` |
 | `recipes.yml` | recipe list: `id`, `display_name`, `ingredients` (2–3), `ideal_time_seconds`, `window_seconds`, `color_hex`, `lore`, `effects`, optional `item_model` / `custom_model_data` |
-| `messages.yml` | all MiniMessage in four sections: `hud.*` (status words), `feedback.*` (the five refusals), `command.*` (`/brew reload` answers), `item.*` (beverage name and lore) |
+| `messages.yml` | all MiniMessage in four sections: `hud.*` (status words), `feedback.*` (the six refusals), `command.*` (`/brew reload` answers), `item.*` (beverage name and lore) |
 
 `/brew reload` reloads all three config files without a restart; bad recipes are skipped and logged. `MessageConfig` inspects every entry while loading: a text without a placeholder is deserialized once into an immutable `Component` and reused, so the per-tick Action Bar update costs no MiniMessage parsing; a text with a placeholder is rendered on demand with a `TagResolver` for that call.
 

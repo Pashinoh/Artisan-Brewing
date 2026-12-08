@@ -28,7 +28,8 @@ import org.bukkit.potion.PotionType
  */
 class BeverageFactory(messages: MessageConfig) {
 
-    private val payloadKey: NamespacedKey = NamespacedKey.fromString(PAYLOAD_KEY)!!
+    private val payloadKey: NamespacedKey =
+        requireNotNull(NamespacedKey.fromString(PAYLOAD_KEY)) { "invalid payload key: $PAYLOAD_KEY" }
     private val messages: MessageConfig = messages
 
     /**
@@ -57,7 +58,9 @@ class BeverageFactory(messages: MessageConfig) {
     ): ItemStack {
         val effectiveTier = tierFor(spoiled, tier)
         val item = ItemStack(Material.POTION)
-        val meta = item.itemMeta as PotionMeta
+        val meta = requireNotNull(item.itemMeta as? PotionMeta) {
+            "a potion item must carry potion metadata"
+        }
         meta.setBasePotionType(PotionType.WATER)
         meta.setColor(colorFor(recipe, effectiveTier))
         val name = messages.render(recipe.displayName)
@@ -142,14 +145,16 @@ class BeverageFactory(messages: MessageConfig) {
      */
     fun createRuined(brewer: Player, batchIndex: Int): ItemStack {
         val item = ItemStack(Material.POTION)
-        val meta = item.itemMeta as PotionMeta
+        val meta = requireNotNull(item.itemMeta as? PotionMeta) {
+            "a potion item must carry potion metadata"
+        }
         meta.setBasePotionType(PotionType.WATER)
         meta.setColor(BURNT_COLOR)
         meta.displayName(messages.get("item.ruined-name"))
         meta.lore(lore(null, QualityTier.BURNT, 0, null, brewer.name, false))
         meta.setEnchantmentGlintOverride(false)
         meta.addCustomEffect(
-            PotionEffect(PotionEffectType.NAUSEA, NAUSEA_TICKS, 0),
+            PotionEffect(PotionEffectType.NAUSEA, NAUSEA_TICKS, 0, AMBIENT, PARTICLES, ICON),
             true
         )
         meta.persistentDataContainer.set(
@@ -241,6 +246,18 @@ class BeverageFactory(messages: MessageConfig) {
         private const val NAUSEA_TICKS = 300
 
         /**
+         * Visibility flags of every effect on a brewed beverage.
+         *
+         * The three argument constructor of Paper 26.1 assumes an ambient
+         * effect, which draws the beacon style border in the inventory. The
+         * explicit flags keep the potion border, show the icon in the status
+         * area, and let the swirl particles blend with other effects.
+         */
+        private const val AMBIENT = false
+        private const val PARTICLES = true
+        private const val ICON = true
+
+        /**
          * Tier of a harvested bottle.
          *
          * A spoiled batch always yields the burnt potion, no matter which tier the
@@ -312,10 +329,15 @@ class BeverageFactory(messages: MessageConfig) {
         ) {
             for (plan in effectPlan(recipe, tier, durationMultiplier)) {
                 val type = PotionEffectSpec.resolveType(plan.type) ?: continue
-                // The vanilla flags: no ambient glow, visible swirl particles, and
-                // the status icon in the top right of the screen.
                 meta.addCustomEffect(
-                    PotionEffect(type, maxOf(1, plan.durationTicks), plan.amplifier),
+                    PotionEffect(
+                        type,
+                        maxOf(1, plan.durationTicks),
+                        plan.amplifier,
+                        AMBIENT,
+                        PARTICLES,
+                        ICON
+                    ),
                     true
                 )
             }

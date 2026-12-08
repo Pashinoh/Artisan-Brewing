@@ -305,7 +305,7 @@ The system SHALL ignore an ingredient input on the same cauldron that arrives wi
 - **THEN** the system consumes only the first ingredient and keeps the session state
 
 ### Requirement: The status line never spoils the recipe
-The system SHALL keep the status line free of the next ingredient name, of any unknown-value marker, and of any progress bar. While the brew is still simmering it SHALL show `Simmering` with the whole seconds left before the minimum steep threshold, only in the Action Bar of a player who looks at that cauldron. From that threshold up to the ripe tier it SHALL show the neutral `Brewing • Ready to bottle` word without a second count. A burnt or ruined session SHALL show `Ruined • Burnt`.
+The system SHALL keep the status line free of the next ingredient name, of any unknown-value marker, and of any progress bar. While the brew simmers it SHALL show `Simmering` with the whole seconds left before the minimum steep threshold, only to a player who looks at that cauldron. From that threshold up to the ripe tier it SHALL show `Brewing • Ready to bottle` without a second count.
 
 #### Scenario: The infusion status carries no ingredient name
 - **WHEN** the infusion status line is shown
@@ -319,8 +319,15 @@ The system SHALL keep the status line free of the next ingredient name, of any u
 - **WHEN** the brew reaches the minimum steep threshold, whether it is weak or ripe
 - **THEN** the status line shows the same `Ready to bottle` word and no second count
 
+### Requirement: A spoiled status names the cause
+A session in state `RUINED` SHALL show `Ruined • Spoiled` in the status line, and a session that burned through its ripening window SHALL show `Ruined • Burnt`. Neither word SHALL carry a second count.
+
+#### Scenario: A ruined brew says so
+- **WHEN** the session is ruined by a wrong ingredient
+- **THEN** the status line shows `Ruined • Spoiled` and no second count
+
 #### Scenario: A burnt brew says so
-- **WHEN** the brew burned through its ripening window or the session is ruined
+- **WHEN** the brew burned through its ripening window
 - **THEN** the status line shows `Ruined • Burnt` and no second count
 
 ### Requirement: The liquid surface carries the brew color
@@ -477,7 +484,7 @@ The system SHALL apply only the first effect in the recipe's `effects` list for 
 - **THEN** the item carries only the nausea effect and no recipe effect
 
 ### Requirement: The effects of a drink are visible
-Every potion effect on a brewed beverage SHALL be created with the vanilla visibility flags: not ambient, with particles, and with an icon. The icon SHALL show in the status area of the player, and the swirl particles SHALL render and blend with the effects of any other active potion.
+Every potion effect on a brewed beverage SHALL be created with the visibility flags `ambient = false`, `particles = true`, and `icon = true`. The flags SHALL be set explicitly, because the three argument constructor of Paper 26.1 assumes an ambient effect and draws the beacon style border in the inventory. The icon SHALL show in the status area of the player, the inventory SHALL show the potion border, and the swirl particles SHALL render and blend with the effects of any other active potion.
 
 #### Scenario: The status icon shows
 - **WHEN** a player drinks a brewed beverage that carries an effect
@@ -547,7 +554,7 @@ The system SHALL publish a `BrewLockedEvent` when a recipe locks, a `BrewRuinedE
 - **THEN** the system publishes a `BrewHarvestedEvent` carrying the world, the position, the tier, the score, the brewer, and the batch index
 
 ### Requirement: A spoiled batch refuses every ingredient
-Before evaluating an ingredient against the recipe registry, the system SHALL inspect the active session. A session in state `RUINED`, or a `BREWING` session whose effective extraction time is past the ideal time plus the effective ripening window, is one spoiled state. A spoiled batch SHALL refuse the insertion: the item is not consumed, the session does not change, no further `BrewRuinedEvent` is published, and the Action Bar shows the refusal.
+Before evaluating an ingredient against the recipe registry, the system SHALL inspect the active session. A session in state `RUINED`, or a `BREWING` session past the ideal time plus the effective ripening window, is one spoiled state. A spoiled batch SHALL refuse the insertion: the item is not consumed, the session does not change, no further `BrewRuinedEvent` is published, and the Action Bar shows the refusal.
 
 #### Scenario: A ruined batch keeps the item
 - **WHEN** a player inserts an ingredient into a cauldron whose session is in state `RUINED`
@@ -557,11 +564,22 @@ Before evaluating an ingredient against the recipe registry, the system SHALL in
 - **WHEN** a player inserts an ingredient into a `BREWING` cauldron whose effective extraction time is past the ideal time plus the effective ripening window
 - **THEN** the system refuses the insertion, the item stays in the player's hand, and the session keeps brewing
 
+### Requirement: The refusal names the cause
+A refusal of a spoiled batch SHALL name the cause: a ruined batch reports that the batch is spoiled, a burnt batch reports that the brew burned through its window.
+
+#### Scenario: A ruined batch is told it is spoiled
+- **WHEN** a player inserts an ingredient into a cauldron whose session is in state `RUINED`
+- **THEN** the refusal in the Action Bar says that the batch is spoiled
+
+#### Scenario: A burnt batch is told it burned through
+- **WHEN** a player inserts an ingredient into a `BREWING` cauldron that burned through its ripening window
+- **THEN** the refusal in the Action Bar says that the brew burned through its window
+
 #### Scenario: A spoiled batch shows the ruined status
 - **WHEN** a session is ruined
-- **THEN** the surface shows the murky brown `#4A3B2C`, a smoke wisp is released every 30 ticks, the status word is `Ruined • Burnt`, and the harvest yields the burnt potion with the nausea effect
+- **THEN** the surface shows the murky brown `#4A3B2C`, a smoke wisp is released every 30 ticks, the status word is `Ruined • Spoiled`, and the harvest yields the burnt potion with the nausea effect
 
-#### Scenario: A burnt batch shows the ruined status
+#### Scenario: A burnt batch shows the burnt status
 - **WHEN** a session has burned through its ripening window
 - **THEN** the surface shows the murky brown `#4A3B2C`, a smoke wisp is released every 30 ticks, the status word is `Ruined • Burnt`, and the harvest yields the burnt potion with the nausea effect
 

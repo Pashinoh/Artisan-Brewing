@@ -33,12 +33,13 @@ thermal-extraction brewing station. No client mod, no resource pack required, no
 - The status word follows the player's crosshair, and active sessions survive a server restart.
 - The brew counts down while it simmers — but only for the player who is looking at the cauldron — then
   every ripe-looking tier shows the same `Ready to bottle` word, so the perfect moment has to be read
-  from the color, the pitch, and the particles. A brew that burned through its window says `Ruined`.
+  from the color, the pitch, and the particles. A brew that burned through its window says `Ruined •
+  Burnt`, and a batch spoiled by a wrong ingredient says `Ruined • Spoiled`.
 - A hot cauldron scalds the player who stands in it or on its rim: one point of damage, a hiss, and a
   bubble pop. Fire resistance, frost walker boots, and creative or spectator mode spare the player —
   sneaking does not.
-- Every effect on a drink shows its HUD icon and its swirl particles, so several drinks can be active
-  at once.
+- Every effect on a drink shows its HUD icon, its swirl particles, and the dark-gray potion border in
+  the inventory, so several drinks can be active at once.
 - The machine answers in sound and light: an accepted ingredient splashes, a locked recipe simmers, and
   no text ever names the next ingredient or the matched recipe.
 

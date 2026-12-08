@@ -39,7 +39,7 @@ class RecipeRegistry {
 
         for (entry in entries) {
             val section = MemoryConfiguration().createSection("recipe", entry)
-            val id = section.getString("id", "")!!.trim().lowercase(Locale.ROOT)
+            val id = section.getString("id", "")?.trim()?.lowercase(Locale.ROOT) ?: ""
             if (id.isEmpty()) {
                 errors.add("Recipe without an 'id' field was skipped.")
                 continue
@@ -217,11 +217,11 @@ class RecipeRegistry {
                     "the ripening window must not be negative (window_seconds=$window)"
                 )
             }
-            val color = parseColor(section.getString("color_hex", "#FFFFFF")!!)
-            val displayName = section.getString("display_name", id)!!
+            val color = parseColor(section.getString("color_hex", "#FFFFFF") ?: "#FFFFFF")
+            val displayName = section.getString("display_name", id) ?: id
             val lore = section.getStringList("lore").toMutableList()
             val effects = parseEffects(section)
-            val itemModel = section.getString("item_model", "")!!.trim()
+            val itemModel = section.getString("item_model", "")?.trim() ?: ""
             val customModelData = section.getInt("custom_model_data", 0)
 
             return Recipe(
@@ -259,7 +259,7 @@ class RecipeRegistry {
             val effects = mutableListOf<PotionEffectSpec>()
             for (raw in section.getMapList("effects")) {
                 val effect = MemoryConfiguration().createSection("effect", raw)
-                val type = effect.getString("type", "")!!.trim()
+                val type = effect.getString("type", "")?.trim() ?: ""
                 if (type.isEmpty()) {
                     throw InvalidRecipeException("potion effect without a 'type' field")
                 }

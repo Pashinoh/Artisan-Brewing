@@ -30,7 +30,7 @@ class MessageConfig {
             if (!config.isString(key)) {
                 continue
             }
-            val text = config.getString(key, "")!!
+            val text = config.getString(key, "") ?: ""
             raw[key] = text
             if (!hasPlaceholder(text)) {
                 compiled[key] = miniMessage.deserialize(text)

@@ -19,6 +19,7 @@ import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.Particle
 import org.bukkit.Sound
+import org.bukkit.World
 import org.bukkit.block.Block
 import org.bukkit.enchantments.Enchantment
 import org.bukkit.entity.Player
@@ -39,7 +40,11 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
 
     override fun run() {
         hudLock.prune(System.nanoTime())
-        val targeted = targetedViewers()
+        // The world list and the player list are copied by the server API, so
+        // they are read once per tick and shared by the passes below.
+        val worlds = plugin.server.worlds
+        val players = worlds.flatMap { it.players }
+        val targeted = targetedViewers(players)
         val interval = plugin.pluginConfig().visualTaskIntervalTicks
         for (context in plugin.sessions().all()) {
             val cauldron = plugin.blockOf(context) ?: continue
@@ -63,8 +68,8 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
                 }
             }
         }
-        showIdleStations()
-        scaldPlayers()
+        showIdleStations(worlds)
+        scaldPlayers(players)
     }
 
     /**
@@ -78,17 +83,12 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
     /**
      * Players grouped by the cauldron they are looking at, per world.
      */
-    private fun targetedViewers(): Map<UUID, Map<PackedBlockPos, List<Player>>> {
-        val result = HashMap<UUID, Map<PackedBlockPos, List<Player>>>()
-        for (world in plugin.server.worlds) {
-            val perWorld = HashMap<PackedBlockPos, MutableList<Player>>()
-            for (player in world.players) {
-                val target = player.getTargetBlockExact(INTERACTION_RANGE) ?: continue
-                perWorld.getOrPut(PackedBlockPos.of(target)) { mutableListOf() }.add(player)
-            }
-            if (perWorld.isNotEmpty()) {
-                result[world.uid] = perWorld
-            }
+    private fun targetedViewers(players: List<Player>): Map<UUID, Map<PackedBlockPos, List<Player>>> {
+        val result = HashMap<UUID, HashMap<PackedBlockPos, MutableList<Player>>>()
+        for (player in players) {
+            val target = player.getTargetBlockExact(INTERACTION_RANGE) ?: continue
+            val perWorld = result.getOrPut(player.world.uid) { HashMap() }
+            perWorld.getOrPut(PackedBlockPos.of(target)) { mutableListOf() }.add(player)
         }
         return result
     }
@@ -355,7 +355,7 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
     private fun statusKey(tier: QualityTier): String = when (tier) {
         QualityTier.RAW -> "hud.simmering"
         QualityTier.WEAK, QualityTier.ARTISAN -> "hud.ready"
-        QualityTier.BURNT -> "hud.ruined"
+        QualityTier.BURNT -> "hud.burnt"
     }
 
     /**
@@ -364,42 +364,40 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
      * The check lives in the visual task loop instead of a move event, so the
      * cost stays one block lookup per player and tick.
      */
-    private fun scaldPlayers() {
-        for (world in plugin.server.worlds) {
-            for (player in world.players) {
-                if (!takesScald(player)) {
-                    continue
-                }
-                val feet = player.location
-                val cauldron = feet.block
-                if (cauldron.type != Material.WATER_CAULDRON) {
-                    continue
-                }
-                if (BrewStation.waterLevel(cauldron) < 1) {
-                    continue
-                }
-                if (BrewStation.heatSourceOf(cauldron) == null) {
-                    continue
-                }
-                if (!BrewStation.scaldsFeet(cauldron.location.y, feet.y)) {
-                    continue
-                }
-                player.damage(SensoryCues.SCALD_DAMAGE)
-                player.playSound(
-                    feet,
-                    Sound.BLOCK_FIRE_EXTINGUISH,
-                    SensoryCues.SCALD_VOLUME,
-                    SensoryCues.SCALD_PITCH
-                )
-                player.spawnParticle(
-                    Particle.BUBBLE_POP,
-                    feet,
-                    SensoryCues.SCALD_BUBBLE_COUNT,
-                    0.0,
-                    0.0,
-                    0.0
-                )
+    private fun scaldPlayers(players: List<Player>) {
+        for (player in players) {
+            if (!takesScald(player)) {
+                continue
             }
+            val feet = player.location
+            val cauldron = feet.block
+            if (cauldron.type != Material.WATER_CAULDRON) {
+                continue
+            }
+            if (BrewStation.waterLevel(cauldron) < 1) {
+                continue
+            }
+            if (BrewStation.heatSourceOf(cauldron) == null) {
+                continue
+            }
+            if (!BrewStation.scaldsFeet(cauldron.location.y, feet.y)) {
+                continue
+            }
+            player.damage(SensoryCues.SCALD_DAMAGE)
+            player.playSound(
+                feet,
+                Sound.BLOCK_FIRE_EXTINGUISH,
+                SensoryCues.SCALD_VOLUME,
+                SensoryCues.SCALD_PITCH
+            )
+            player.spawnParticle(
+                Particle.BUBBLE_POP,
+                feet,
+                SensoryCues.SCALD_BUBBLE_COUNT,
+                0.0,
+                0.0,
+                0.0
+            )
         }
     }
 
@@ -421,9 +419,9 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
      * The idle set is self healing: an entry that lost its water, its heat, or its
      * cauldron is dropped instead of bubbling forever.
      */
-    private fun showIdleStations() {
+    private fun showIdleStations(worlds: List<World>) {
         val tick = Bukkit.getCurrentTick()
-        for (world in plugin.server.worlds) {
+        for (world in worlds) {
             for (packed in plugin.sessions().idlePositions(world.uid)) {
                 val position = PackedBlockPos(packed)
                 if (!world.isChunkLoaded(position.x() shr 4, position.z() shr 4)) {

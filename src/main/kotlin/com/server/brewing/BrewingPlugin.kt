@@ -33,13 +33,16 @@ import org.bukkit.plugin.java.JavaPlugin
  */
 class BrewingPlugin : JavaPlugin() {
 
-    private var pluginConfig: PluginConfig? = null
-    private var messages: MessageConfig? = null
-    private var recipes: RecipeRegistry? = null
+    // The loader and the registry are filled by onEnable before any listener or
+    // task can reach them. The session registry and the persistence stay
+    // nullable because onDisable also runs after a failed enable.
+    private lateinit var pluginConfig: PluginConfig
+    private lateinit var messages: MessageConfig
+    private lateinit var recipes: RecipeRegistry
+    private lateinit var beverages: BeverageFactory
+    private lateinit var visualTask: CauldronVisualTask
     private var sessions: ActiveCauldronRegistry? = null
-    private var beverages: BeverageFactory? = null
     private var persistence: SessionPersistence? = null
-    private var visualTask: CauldronVisualTask? = null
 
     override fun onEnable() {
         saveDefaultConfig()
@@ -52,7 +55,7 @@ class BrewingPlugin : JavaPlugin() {
         recipes = loadedRecipes
         reload()
 
-        sessions = ActiveCauldronRegistry(pluginConfig!!.maxActiveCauldronsPerChunk)
+        sessions = ActiveCauldronRegistry(pluginConfig.maxActiveCauldronsPerChunk)
         beverages = BeverageFactory(loadedMessages)
         persistence = SessionPersistence(dataFolder)
         restoreSessions()
@@ -65,7 +68,7 @@ class BrewingPlugin : JavaPlugin() {
             command.setExecutor(BrewCommand(this))
         }
 
-        val interval = pluginConfig!!.visualTaskIntervalTicks
+        val interval = pluginConfig.visualTaskIntervalTicks
         val task = CauldronVisualTask(this)
         visualTask = task
         Bukkit.getScheduler().runTaskTimer(this, task, interval.toLong(), interval.toLong())
@@ -125,7 +128,7 @@ class BrewingPlugin : JavaPlugin() {
         }
         val context = BrewContext(worldId, PackedBlockPos.of(x, y, z))
         if (sessionState == BrewState.BREWING.name) {
-            val recipe = recipes!!.byId(record.recipeId) ?: return null
+            val recipe = recipes.byId(record.recipeId) ?: return null
             val heatName = record.heatSource ?: return null
             val heat = HeatSource.entries.firstOrNull { it.name == heatName } ?: return null
             context.restoreBrewing(recipe, heat, ingredients, harvested, record.elapsedNanos ?: 0L)
@@ -165,10 +168,10 @@ class BrewingPlugin : JavaPlugin() {
         reloadConfig()
         pluginConfig = PluginConfig.load(config)
 
-        messages!!.load(readYaml("messages.yml"))
+        messages.load(readYaml("messages.yml"))
 
         val recipesYaml = readYaml("recipes.yml")
-        val result = recipes!!.load(recipesYaml)
+        val result = recipes.load(recipesYaml)
         for (error in result.errors) {
             logger.severe(error)
         }
@@ -184,7 +187,7 @@ class BrewingPlugin : JavaPlugin() {
      * so it only works on an active server.
      */
     private fun warnUnknownEffectTypes() {
-        for (recipe in recipes!!.all()) {
+        for (recipe in recipes.all()) {
             for (effect in recipe.effects) {
                 if (PotionEffectSpec.resolveType(effect.type) == null) {
                     logger.warning(
@@ -236,20 +239,21 @@ class BrewingPlugin : JavaPlugin() {
         return world.getBlockAt(position.x(), position.y(), position.z())
     }
 
-    fun pluginConfig(): PluginConfig = pluginConfig!!
+    fun pluginConfig(): PluginConfig = pluginConfig
 
-    fun messages(): MessageConfig = messages!!
+    fun messages(): MessageConfig = messages
 
-    fun recipes(): RecipeRegistry = recipes!!
+    fun recipes(): RecipeRegistry = recipes
 
-    fun sessions(): ActiveCauldronRegistry = sessions!!
+    fun sessions(): ActiveCauldronRegistry =
+        sessions ?: error("the brewing registry is not ready")
 
-    fun beverages(): BeverageFactory = beverages!!
+    fun beverages(): BeverageFactory = beverages
 
     /**
      * The visual task, which owns the Action Bar priority lock.
      */
-    fun visualTask(): CauldronVisualTask = visualTask!!
+    fun visualTask(): CauldronVisualTask = visualTask
 
     /**
      * Registers or clears the idle heated cauldron entry of a block.

@@ -1,6 +1,7 @@
 package com.server.brewing.task
 
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap
+import it.unimi.dsi.fastutil.longs.LongArrayList
 import java.util.UUID
 
 /**
@@ -13,6 +14,10 @@ import java.util.UUID
 class HudPriorityLock {
 
     private val hudHoldUntilNano = Long2LongOpenHashMap()
+
+    // Reused by every prune, so the sweep never boxes a key and never
+    // allocates.
+    private val expired = LongArrayList()
 
     /**
      * Compact key of a player id.
@@ -41,7 +46,7 @@ class HudPriorityLock {
      * Drops holds that expired.
      */
     fun prune(now: Long) {
-        val expired = ArrayList<Long>()
+        expired.clear()
         val keys = hudHoldUntilNano.keys.longIterator()
         while (keys.hasNext()) {
             val key = keys.nextLong()
@@ -49,8 +54,8 @@ class HudPriorityLock {
                 expired.add(key)
             }
         }
-        for (key in expired) {
-            hudHoldUntilNano.remove(key)
+        for (index in 0 until expired.size) {
+            hudHoldUntilNano.remove(expired.getLong(index))
         }
     }
 }
