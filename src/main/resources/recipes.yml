@@ -1,115 +1,71 @@
 # Starter recipes for Artisan Brewing.
-#
-# The set is a ladder of steeping times: a short brew suits a fast heat, a long
-# brew suits a slow heat, and a plain campfire sits in the middle. Every preset
-# can be brewed on every heat source; the heat only changes how fast the ideal
-# moment arrives and how wide the ripening window is.
-# Sequences of two and three ingredients are both represented.
+# A ladder of steeping times from short to long, with two- and three-ingredient
+# sequences; every preset can be brewed on every heat source.
+
 recipes:
   - id: honey_sweet_tea
     display_name: "<gold>Sunset Honey"
-    ingredients:
-      - HONEY_BOTTLE
-      - SWEET_BERRIES
+    ingredients: [HONEY_BOTTLE, SWEET_BERRIES]
     ideal_time_seconds: 60
     window_seconds: 15
     color_hex: "#E0A33C"
-    lore:
-      - "<gray>Sweet and warm, perfect for the evening."
+    lore: ["<gray>Sweet and warm, perfect for the evening."]
     effects:
-      - type: REGENERATION
-        duration_seconds: 60
-        amplifier: 0
-      - type: RESISTANCE
-        duration_seconds: 60
-        amplifier: 0
+      - {type: REGENERATION, duration_seconds: 60, amplifier: 0}
+      - {type: RESISTANCE, duration_seconds: 60, amplifier: 0}
+
   - id: ember_tonic
     display_name: "<red>Ember Tonic"
-    ingredients:
-      - NETHER_WART
-      - GLOWSTONE_DUST
+    ingredients: [NETHER_WART, GLOWSTONE_DUST]
     ideal_time_seconds: 90
     window_seconds: 20
     color_hex: "#B03A2E"
-    lore:
-      - "<gray>Hot, fiery, and it bites."
+    lore: ["<gray>Hot, fiery, and it bites."]
     effects:
-      - type: FIRE_RESISTANCE
-        duration_seconds: 120
-        amplifier: 0
-      - type: STRENGTH
-        duration_seconds: 120
-        amplifier: 0
+      - {type: FIRE_RESISTANCE, duration_seconds: 120, amplifier: 0}
+      - {type: STRENGTH, duration_seconds: 120, amplifier: 0}
+
   - id: moon_blossom_drink
     display_name: "<light_purple>Moon Blossom Brew"
-    ingredients:
-      - PINK_PETALS
-      - GLOW_BERRIES
-      - HONEY_BOTTLE
+    ingredients: [PINK_PETALS, GLOW_BERRIES, HONEY_BOTTLE]
     ideal_time_seconds: 120
     window_seconds: 30
     color_hex: "#8E7CC3"
-    lore:
-      - "<gray>Night-blooming flowers that whisper softly."
+    lore: ["<gray>Night-blooming flowers that whisper softly."]
     effects:
-      - type: NIGHT_VISION
-        duration_seconds: 180
-        amplifier: 0
-      - type: REGENERATION
-        duration_seconds: 120
-        amplifier: 0
+      - {type: NIGHT_VISION, duration_seconds: 180, amplifier: 0}
+      - {type: REGENERATION, duration_seconds: 120, amplifier: 0}
+
   - id: frost_berry_fizz
     display_name: "<aqua>Frostberry Fizz"
-    ingredients:
-      - SUGAR
-      - SWEET_BERRIES
-      - BLUE_ICE
+    ingredients: [SUGAR, SWEET_BERRIES, BLUE_ICE]
     ideal_time_seconds: 45
     window_seconds: 12
     color_hex: "#7FD4E8"
-    lore:
-      - "<gray>Cold enough to sting the lips."
+    lore: ["<gray>Cold enough to sting the lips."]
     effects:
-      - type: WATER_BREATHING
-        duration_seconds: 180
-        amplifier: 0
-      - type: RESISTANCE
-        duration_seconds: 90
-        amplifier: 0
-      - type: SPEED
-        duration_seconds: 120
-        amplifier: 0
+      - {type: WATER_BREATHING, duration_seconds: 180, amplifier: 0}
+      - {type: RESISTANCE, duration_seconds: 90, amplifier: 0}
+      - {type: SPEED, duration_seconds: 120, amplifier: 0}
+
   - id: golden_cider
     display_name: "<yellow>Golden Cider"
-    ingredients:
-      - APPLE
-      - GOLDEN_APPLE
+    ingredients: [APPLE, GOLDEN_APPLE]
     ideal_time_seconds: 75
     window_seconds: 18
     color_hex: "#D9A441"
-    lore:
-      - "<gray>Thick, golden, and quietly expensive."
+    lore: ["<gray>Thick, golden, and quietly expensive."]
     effects:
-      - type: ABSORPTION
-        duration_seconds: 120
-        amplifier: 0
-      - type: REGENERATION
-        duration_seconds: 90
-        amplifier: 0
+      - {type: ABSORPTION, duration_seconds: 120, amplifier: 0}
+      - {type: REGENERATION, duration_seconds: 90, amplifier: 0}
+
   - id: blazing_swizzle
     display_name: "<#D4551F>Blazing Swizzle"
-    ingredients:
-      - BLAZE_POWDER
-      - MAGMA_CREAM
+    ingredients: [BLAZE_POWDER, MAGMA_CREAM]
     ideal_time_seconds: 105
     window_seconds: 25
     color_hex: "#D4551F"
-    lore:
-      - "<gray>It glows when the cauldron does."
+    lore: ["<gray>It glows when the cauldron does."]
     effects:
-      - type: FIRE_RESISTANCE
-        duration_seconds: 180
-        amplifier: 0
-      - type: SPEED
-        duration_seconds: 120
-        amplifier: 0
+      - {type: FIRE_RESISTANCE, duration_seconds: 180, amplifier: 0}
+      - {type: SPEED, duration_seconds: 120, amplifier: 0}
