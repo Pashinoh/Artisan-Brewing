@@ -27,6 +27,9 @@ data class BrewPayload(
         /** Supported payload schema version. */
         const val CURRENT_VERSION = 1
 
+        /** PDC key the payload is stored under. */
+        const val PAYLOAD_KEY = "brewing:payload"
+
         /** Extension entry that names the vessel holding the drink. */
         const val EXT_VESSEL_ID = "vessel_id"
 

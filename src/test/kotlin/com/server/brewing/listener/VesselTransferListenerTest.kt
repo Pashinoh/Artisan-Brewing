@@ -1,6 +1,7 @@
 package com.server.brewing.listener
 
 import com.server.brewing.PluginTestBase
+import com.server.brewing.config.PortionState
 import com.server.brewing.engine.QualityTier
 import org.bukkit.Material
 import org.bukkit.block.BlockFace
@@ -165,5 +166,73 @@ class VesselTransferListenerTest : PluginTestBase() {
             assertEquals(0, payload?.sipsLeft() ?: 0, "the recipe $index moves sips")
             index++
         }
+    }
+
+    @Test
+    fun aBottleIsPouredIntoAVesselOfTheOtherHand() {
+        player.inventory.setItemInMainHand(bottle())
+        player.inventory.setItemInOffHand(vessel())
+
+        server.pluginManager.callEvent(interact())
+
+        val portion = portionOf(player.inventory.itemInOffHand)
+        assertEquals("carafe", portion.vesselId)
+        assertEquals(2, portion.sipsLeft)
+        assertEquals(Material.GLASS_BOTTLE, player.inventory.itemInMainHand.type)
+    }
+
+    @Test
+    fun aVesselOfTheOtherHandIsDecantedIntoABottle() {
+        player.inventory.setItemInMainHand(vessel())
+        pour()
+        player.inventory.setItemInOffHand(player.inventory.itemInMainHand)
+        player.inventory.setItemInMainHand(ItemStack(Material.GLASS_BOTTLE))
+
+        server.pluginManager.callEvent(interact())
+
+        val bottlePortion = portionOf(player.inventory.itemInMainHand)
+        assertNull(bottlePortion.vesselId)
+        assertEquals(2, bottlePortion.sipsLeft)
+        assertEquals(0, portionOf(player.inventory.itemInOffHand).sipsLeft)
+    }
+
+    @Test
+    fun aPartlyDrunkBottleIsRefused() {
+        player.inventory.setItemInMainHand(vessel())
+        player.inventory.setItemInOffHand(dividedBottle())
+
+        server.pluginManager.callEvent(interact())
+
+        assertEquals(0, portionOf(player.inventory.itemInMainHand).sipsLeft)
+        assertEquals(Material.POTION, player.inventory.itemInOffHand.type)
+        assertNotNull(player.nextActionBar())
+    }
+
+    @Test
+    fun aStackOfBottlesLosesExactlyOneBottleToADecant() {
+        player.inventory.setItemInMainHand(vessel())
+        pour()
+        player.inventory.setItemInOffHand(ItemStack(Material.GLASS_BOTTLE, 3))
+
+        server.pluginManager.callEvent(interact())
+
+        assertEquals(Material.GLASS_BOTTLE, player.inventory.itemInOffHand.type)
+        assertEquals(2, player.inventory.itemInOffHand.amount)
+        val filled = player.inventory.contents.filterNotNull().firstOrNull { item ->
+            val payload = plugin.beverages().payloadOf(item)
+            payload?.recipeId != null && payload.vesselId() == null
+        }
+        assertNotNull(filled, "the decant did not fill a bottle")
+        assertEquals(2, portionOf(requireNotNull(filled)).sipsLeft)
+    }
+
+    /**
+     * A bottle that was already partly drunk.
+     */
+    private fun dividedBottle(): ItemStack {
+        val recipe = requireNotNull(plugin.recipes().byId("honey_sweet_tea"))
+        val payload = requireNotNull(plugin.beverages().payloadOf(bottle()))
+        val portion = PortionState(null, 1, 2, mapOf("REGENERATION" to 1200))
+        return plugin.beverages().createDrink(payload, QualityTier.ARTISAN, portion, recipe, null)
     }
 }

@@ -1,9 +1,9 @@
 package com.server.brewing.config
 
+import com.server.brewing.engine.BeverageFactory
 import org.bukkit.Material
 import org.bukkit.configuration.file.YamlConfiguration
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -15,9 +15,11 @@ class VesselRegistryTest {
         return yaml
     }
 
+    private fun registry(): VesselRegistry = VesselRegistry(BeverageFactory(MessageConfig()))
+
     @Test
     fun validPresetsLoad() {
-        val registry = VesselRegistry()
+        val registry = registry()
 
         val result = registry.load(
             yaml(
@@ -36,15 +38,18 @@ class VesselRegistryTest {
         val preset = requireNotNull(registry.byId("carafe"))
         assertEquals(4, preset.maxSips)
         assertEquals(2, preset.sipsPerBottle)
-        assertEquals(listOf(Material.GLASS_BOTTLE, Material.AMETHYST_SHARD), preset.ingredients)
+        assertEquals(
+            listOf(Material.GLASS_BOTTLE, Material.AMETHYST_SHARD),
+            preset.ingredients
+        )
         assertEquals("Carafe", preset.displayName)
-        assertNull(preset.itemModel)
-        assertNull(preset.customModelData)
+        assertEquals(null, preset.itemModel)
+        assertEquals(null, preset.customModelData)
     }
 
     @Test
     fun aPresetWithoutAnIdIsSkipped() {
-        val registry = VesselRegistry()
+        val registry = registry()
 
         val result = registry.load(
             yaml(
@@ -65,7 +70,7 @@ class VesselRegistryTest {
 
     @Test
     fun aPresetWithABrokenSipLimitIsSkipped() {
-        val registry = VesselRegistry()
+        val registry = registry()
 
         val result = registry.load(
             yaml(
@@ -91,7 +96,7 @@ class VesselRegistryTest {
 
     @Test
     fun validPresetsLoadBesideAnInvalidOne() {
-        val registry = VesselRegistry()
+        val registry = registry()
 
         val result = registry.load(
             yaml(

@@ -1,5 +1,6 @@
 package com.server.brewing.config
 
+import com.server.brewing.engine.BeverageFactory
 import java.io.InputStreamReader
 import org.bukkit.configuration.file.YamlConfiguration
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -13,7 +14,7 @@ class ShippedVesselPresetsTest {
         val yaml = YamlConfiguration()
         yaml.load(InputStreamReader(stream))
 
-        val registry = VesselRegistry()
+        val registry = VesselRegistry(BeverageFactory(MessageConfig()))
         val result = registry.load(yaml)
         assertTrue(result.errors.isEmpty(), "Expected no errors, but got: ${result.errors}")
         return registry
@@ -25,7 +26,7 @@ class ShippedVesselPresetsTest {
 
         assertEquals(4, preset.maxSips)
         assertEquals(2, preset.sipsPerBottle)
-        assertTrue(preset.ingredients.isNotEmpty())
+        assertEquals(2, preset.ingredients.size)
     }
 
     @Test
@@ -34,7 +35,7 @@ class ShippedVesselPresetsTest {
 
         assertEquals(6, preset.maxSips)
         assertEquals(2, preset.sipsPerBottle)
-        assertTrue(preset.ingredients.isNotEmpty())
+        assertEquals(2, preset.ingredients.size)
     }
 
     @Test

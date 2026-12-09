@@ -69,8 +69,8 @@ open class BrewingPlugin : JavaPlugin() {
         val loadedRecipes = RecipeRegistry()
         messages = loadedMessages
         recipes = loadedRecipes
-        vessels = VesselRegistry()
         beverages = BeverageFactory(loadedMessages)
+        vessels = VesselRegistry(beverages)
         reload()
 
         sessions = ActiveCauldronRegistry(pluginConfig.maxActiveCauldronsPerChunk)
@@ -232,7 +232,7 @@ open class BrewingPlugin : JavaPlugin() {
                 logger.severe("Vessel '${preset.id}' skipped: the recipe key is invalid.")
                 continue
             }
-            val recipe = ShapelessRecipe(key, beverages.createVessel(preset))
+            val recipe = ShapelessRecipe(key, vessels.createEmptyVessel(preset))
             for (ingredient in preset.ingredients) {
                 recipe.addIngredient(ingredient)
             }

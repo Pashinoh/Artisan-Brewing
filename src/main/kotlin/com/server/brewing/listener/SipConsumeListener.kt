@@ -2,7 +2,9 @@ package com.server.brewing.listener
 
 import com.server.brewing.BrewingPlugin
 import com.server.brewing.api.BrewSippedEvent
+import com.server.brewing.engine.SensoryCues
 import org.bukkit.Material
+import org.bukkit.Sound
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerItemConsumeEvent
@@ -19,13 +21,23 @@ class SipConsumeListener(private val plugin: BrewingPlugin) : Listener {
 
     @EventHandler
     fun onConsume(event: PlayerItemConsumeEvent) {
+        val player = event.player
         val item = event.item
         val payload = plugin.beverages().payloadOf(item) ?: return
-        if (payload.recipeId == null) {
-            // An empty vessel carries a payload but no brew.
+        val portion = plugin.beverages().portionOf(item, plugin.vessels().ids())
+        if (payload.recipeId == null || portion == null || portion.sipsLeft <= 0) {
+            // An empty vessel is not a drink, so it is refused instead of drunk.
+            event.isCancelled = true
+            player.playSound(
+                player.location,
+                Sound.BLOCK_GLASS_HIT,
+                SensoryCues.GLASS_TAP_VOLUME,
+                SensoryCues.GLASS_TAP_PITCH
+            )
+            plugin.messages().actionBar(player, "feedback.vessel-empty")
+            plugin.visualTask().holdHud(player)
             return
         }
-        val portion = plugin.beverages().portionOf(item, plugin.vessels().ids()) ?: return
         val vessel = plugin.vessels().byId(portion.vesselId)
         val recipe = plugin.recipes().byId(payload.recipeId)
         val tier = payload.qualityTier()
@@ -39,7 +51,7 @@ class SipConsumeListener(private val plugin: BrewingPlugin) : Listener {
                 vessel
             )
         } else if (vessel != null) {
-            plugin.beverages().createVessel(vessel)
+            plugin.vessels().createEmptyVessel(vessel)
         } else {
             ItemStack(Material.GLASS_BOTTLE)
         }

@@ -60,7 +60,7 @@ abstract class PluginTestBase {
      */
     protected fun vessel(presetId: String = "carafe"): ItemStack {
         val preset = requireNotNull(plugin.vessels().byId(presetId))
-        return plugin.beverages().createVessel(preset)
+        return plugin.vessels().createEmptyVessel(preset)
     }
 
     /**

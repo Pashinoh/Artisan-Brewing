@@ -22,9 +22,9 @@ import org.bukkit.inventory.ItemStack
  * Pours a bottle into a vessel and decants a vessel into a bottle.
  *
  * Both directions are one decision, because the two hands make it one: the
- * vessel is in the main hand and the bottle is in the other hand. The listener
- * runs at the lowest priority and cancels the interaction it answers, so the
- * brewing station never sees a vessel as an ingredient.
+ * vessel and the bottle may sit in either hand. The listener runs at the
+ * lowest priority and cancels the interaction it answers, so the brewing
+ * station never sees a vessel as an ingredient.
  */
 class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
 
@@ -37,27 +37,59 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
             return
         }
         val player = event.player
-        val vesselItem = player.inventory.itemInMainHand
-        val vesselPayload = plugin.beverages().payloadOf(vesselItem) ?: return
-        val vesselId = vesselPayload.vesselId() ?: return
-        val preset = plugin.vessels().byId(vesselId) ?: return
+        val main = player.inventory.itemInMainHand
+        val off = player.inventory.itemInOffHand
 
-        // A vessel is a container, so it never interacts with the world.
-        event.setUseInteractedBlock(Event.Result.DENY)
-
-        val offHand = player.inventory.itemInOffHand
-        val offPayload = plugin.beverages().payloadOf(offHand)
-        if (offPayload != null && offPayload.recipeId != null) {
-            pour(player, event, preset, vesselItem, vesselPayload, offHand, offPayload)
+        val mainVessel = vesselOf(main)
+        val offVessel = vesselOf(off)
+        if (mainVessel == null && offVessel == null) {
             return
         }
-        if (offHand.type == Material.GLASS_BOTTLE) {
-            decant(player, event, preset, vesselItem, vesselPayload)
+
+        val vesselInMain = mainVessel != null
+        val preset = mainVessel ?: offVessel ?: return
+        val vesselItem = if (vesselInMain) main else off
+        val vesselPayload = plugin.beverages().payloadOf(vesselItem) ?: return
+        val bottleItem = if (vesselInMain) off else main
+
+        val bottlePayload = plugin.beverages().payloadOf(bottleItem)
+        val hasBottle = (bottlePayload != null && bottlePayload.recipeId != null) ||
+            bottleItem.type == Material.GLASS_BOTTLE
+        // A vessel is a container, so it never interacts with the world, and
+        // the brewing station never sees the bottle of the other hand.
+        if (vesselInMain || hasBottle) {
+            event.setUseInteractedBlock(Event.Result.DENY)
+        }
+
+        if (bottlePayload != null && bottlePayload.recipeId != null) {
+            pour(
+                player,
+                event,
+                preset,
+                vesselItem,
+                vesselPayload,
+                bottleItem,
+                bottlePayload,
+                vesselInMain
+            )
+            return
+        }
+        if (bottleItem.type == Material.GLASS_BOTTLE) {
+            decant(player, event, preset, vesselItem, vesselPayload, bottleItem, vesselInMain)
         }
     }
 
     /**
-     * Pours a brewed bottle into the vessel of the main hand.
+     * The preset of the vessel an item holds, or null when it holds none.
+     */
+    private fun vesselOf(item: ItemStack): VesselPreset? {
+        val payload = plugin.beverages().payloadOf(item) ?: return null
+        val id = payload.vesselId() ?: return null
+        return plugin.vessels().byId(id)
+    }
+
+    /**
+     * Pours a brewed bottle into the vessel of the other hand.
      */
     private fun pour(
         player: Player,
@@ -65,14 +97,19 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
         preset: VesselPreset,
         vesselItem: ItemStack,
         vesselPayload: BrewPayload,
-        bottle: ItemStack,
-        bottlePayload: BrewPayload
+        bottleItem: ItemStack,
+        bottlePayload: BrewPayload,
+        vesselInMain: Boolean
     ) {
         val vesselPortion = plugin.beverages().portionOf(vesselItem, plugin.vessels().ids())
             ?: return
-        val bottlePortion = plugin.beverages().portionOf(bottle, plugin.vessels().ids())
+        val bottlePortion = plugin.beverages().portionOf(bottleItem, plugin.vessels().ids())
             ?: return
-
+        if (bottlePortion.sipsLeft < bottlePortion.sipsTotal) {
+            // A bottle that is already partly drunk cannot be poured.
+            refuse(player, "feedback.vessel-partial")
+            return
+        }
         if (vesselPortion.sipsLeft > 0) {
             val sameRecipe = vesselPayload.recipeId == bottlePayload.recipeId
             val sameQuality = vesselPayload.quality == bottlePayload.quality
@@ -99,6 +136,8 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
             preset.sipsPerBottle
         )
         val portion = PortionState(preset.id, poured.sipsLeft, poured.sipsTotal, poured.base)
+        // The brew keeps its own payload, so the quality and the effects of the
+        // bottle survive the pour.
         val payload = if (vesselPortion.sipsLeft > 0) vesselPayload else bottlePayload
         val filled = plugin.beverages().createDrink(
             payload,
@@ -107,8 +146,16 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
             plugin.recipes().byId(payload.recipeId),
             preset
         )
-        player.inventory.setItemInMainHand(filled)
-        player.inventory.setItemInOffHand(ItemStack(Material.GLASS_BOTTLE))
+        setItem(player, vesselInMain, filled)
+        // The bottle hand loses exactly one bottle to the pour.
+        if (bottleItem.amount > 1) {
+            val remaining = bottleItem.clone()
+            remaining.amount = remaining.amount - 1
+            setItem(player, !vesselInMain, remaining)
+            give(player, ItemStack(Material.GLASS_BOTTLE))
+        } else {
+            setItem(player, !vesselInMain, ItemStack(Material.GLASS_BOTTLE))
+        }
         player.playSound(
             player.location,
             Sound.ENTITY_GENERIC_SPLASH,
@@ -119,14 +166,16 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
     }
 
     /**
-     * Decants sips of the vessel of the main hand into an empty glass bottle.
+     * Decants sips from the vessel of the other hand into an empty bottle.
      */
     private fun decant(
         player: Player,
         event: PlayerInteractEvent,
         preset: VesselPreset,
         vesselItem: ItemStack,
-        vesselPayload: BrewPayload
+        vesselPayload: BrewPayload,
+        bottleItem: ItemStack,
+        vesselInMain: Boolean
     ) {
         val portion = plugin.beverages().portionOf(vesselItem, plugin.vessels().ids()) ?: return
         if (portion.sipsLeft <= 0) {
@@ -143,22 +192,31 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
             return
         }
         val bottlePortion = PortionState(null, decant.bottleSips, decant.bottleSips, decant.bottleBase)
+        val recipe = plugin.recipes().byId(vesselPayload.recipeId)
         val bottle = plugin.beverages().createDrink(
             vesselPayload,
             vesselPayload.qualityTier(),
             bottlePortion,
-            plugin.recipes().byId(vesselPayload.recipeId),
+            recipe,
             null
         )
         val vessel = plugin.beverages().createDrink(
             vesselPayload,
             vesselPayload.qualityTier(),
             portion.copy(sipsLeft = decant.vesselSipsLeft),
-            plugin.recipes().byId(vesselPayload.recipeId),
+            recipe,
             preset
         )
-        player.inventory.setItemInMainHand(vessel)
-        player.inventory.setItemInOffHand(bottle)
+        setItem(player, vesselInMain, vessel)
+        // A stack of bottles loses exactly one bottle to the decant.
+        val stack = bottleItem.clone()
+        if (stack.amount > 1) {
+            stack.amount = stack.amount - 1
+            setItem(player, !vesselInMain, stack)
+            give(player, bottle)
+        } else {
+            setItem(player, !vesselInMain, bottle)
+        }
         player.playSound(
             player.location,
             Sound.BLOCK_GLASS_HIT,
@@ -166,6 +224,26 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
             SensoryCues.GLASS_TAP_PITCH
         )
         event.setUseInteractedBlock(Event.Result.DENY)
+    }
+
+    /**
+     * Puts an item into the main or the off hand.
+     */
+    private fun setItem(player: Player, inMain: Boolean, item: ItemStack) {
+        if (inMain) {
+            player.inventory.setItemInMainHand(item)
+        } else {
+            player.inventory.setItemInOffHand(item)
+        }
+    }
+
+    /**
+     * Puts an item into the inventory, or drops it when the inventory is full.
+     */
+    private fun give(player: Player, item: ItemStack) {
+        for ((_, leftover) in player.inventory.addItem(item)) {
+            player.world.dropItemNaturally(player.location, leftover)
+        }
     }
 
     /**

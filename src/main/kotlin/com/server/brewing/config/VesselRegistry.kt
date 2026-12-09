@@ -1,9 +1,11 @@
 package com.server.brewing.config
 
+import com.server.brewing.engine.BeverageFactory
 import java.util.Locale
 import org.bukkit.Material
 import org.bukkit.configuration.ConfigurationSection
 import org.bukkit.configuration.MemoryConfiguration
+import org.bukkit.inventory.ItemStack
 
 /**
  * Loads and validates `vessels.yml`.
@@ -11,7 +13,7 @@ import org.bukkit.configuration.MemoryConfiguration
  * A faulty preset does not crash the server: it is skipped, the valid presets
  * load, and every error is returned for logging.
  */
-class VesselRegistry {
+class VesselRegistry(private val beverages: BeverageFactory) {
 
     private val presets = LinkedHashMap<String, VesselPreset>()
 
@@ -64,6 +66,14 @@ class VesselRegistry {
         }
         return presets[id.lowercase(Locale.ROOT)]
     }
+
+    /**
+     * The empty vessel of a preset: a potion with no effect at all.
+     *
+     * The vessel never carries a tier, so it never carries the nausea of a
+     * burnt brew.
+     */
+    fun createEmptyVessel(preset: VesselPreset): ItemStack = beverages.createVessel(preset)
 
     /**
      * Load result: accepted presets and list of errors.

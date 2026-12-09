@@ -2,7 +2,6 @@ package com.server.brewing.command
 
 import com.server.brewing.BrewingPlugin
 import com.server.brewing.config.BrewPayload
-import com.server.brewing.engine.BeverageFactory
 import com.server.brewing.engine.HeatSource
 import com.server.brewing.engine.QualityTier
 import java.util.Locale
@@ -239,8 +238,8 @@ class BrewCommand(private val plugin: BrewingPlugin) : CommandExecutor, TabCompl
         val TIER_NAMES = listOf("WEAK", "ARTISAN", "BURNT")
 
         val PAYLOAD_KEY: NamespacedKey =
-            requireNotNull(NamespacedKey.fromString(BeverageFactory.PAYLOAD_KEY)) {
-                "invalid payload key: ${BeverageFactory.PAYLOAD_KEY}"
+            requireNotNull(NamespacedKey.fromString(BrewPayload.PAYLOAD_KEY)) {
+                "invalid payload key: ${BrewPayload.PAYLOAD_KEY}"
             }
     }
 }

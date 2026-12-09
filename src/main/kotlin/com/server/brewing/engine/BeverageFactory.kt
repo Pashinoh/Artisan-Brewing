@@ -32,7 +32,9 @@ import org.bukkit.potion.PotionType
 class BeverageFactory(messages: MessageConfig) {
 
     private val payloadKey: NamespacedKey =
-        requireNotNull(NamespacedKey.fromString(PAYLOAD_KEY)) { "invalid payload key: $PAYLOAD_KEY" }
+        requireNotNull(NamespacedKey.fromString(BrewPayload.PAYLOAD_KEY)) {
+            "invalid payload key: ${BrewPayload.PAYLOAD_KEY}"
+        }
     private val messages: MessageConfig = messages
 
     /**
@@ -124,7 +126,8 @@ class BeverageFactory(messages: MessageConfig) {
      * Builds the empty vessel of a preset.
      *
      * The empty vessel carries the same payload key as a drink, so there is
-     * exactly one place where the state of a drink lives.
+     * exactly one place where the state of a drink lives. It never carries a
+     * tier, so it never carries the nausea of a burnt brew.
      */
     fun createVessel(preset: VesselPreset): ItemStack {
         val payload = BrewPayload(
@@ -343,8 +346,13 @@ class BeverageFactory(messages: MessageConfig) {
         portion: PortionState,
         recipe: Recipe?
     ) {
+        if (tier == null) {
+            // An empty vessel carries no brew, so it carries no effect either.
+            meta.clearCustomEffects()
+            return
+        }
         if (!portion.divided) {
-            applyEffects(meta, recipe, tier ?: QualityTier.BURNT, payload.potencyBonus() ?: 1.0)
+            applyEffects(meta, recipe, tier, payload.potencyBonus() ?: 1.0)
             return
         }
         meta.clearCustomEffects()
@@ -405,9 +413,6 @@ class BeverageFactory(messages: MessageConfig) {
      * `ARTISAN` carries every recipe effect at full or multiplied duration.
      */
     companion object {
-        /** PDC key for the brewing payload. */
-        const val PAYLOAD_KEY = "brewing:payload"
-
         private val BURNT_COLOR = Color.fromRGB(74, 59, 44)
         private val WEAK_MIX = Color.fromRGB(255, 255, 255)
 

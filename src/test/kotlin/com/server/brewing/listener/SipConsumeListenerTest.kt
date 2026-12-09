@@ -117,6 +117,35 @@ class SipConsumeListenerTest : PluginTestBase() {
     }
 
     @Test
+    fun anEmptyVesselCarriesNoEffect() {
+        val meta = requireNotNull(vessel().itemMeta as? org.bukkit.inventory.meta.PotionMeta)
+
+        assertTrue(meta.customEffects.isEmpty(), meta.customEffects.toString())
+    }
+
+    @Test
+    fun anEmptyVesselCannotBeDrunk() {
+        watchSips()
+
+        val event = consume(vessel())
+
+        assertTrue(event.isCancelled)
+        assertNull(event.replacement)
+        assertNotNull(player.nextActionBar())
+        assertEquals(0, sips)
+    }
+
+    @Test
+    fun anEmptyVesselPlaysTheDullTap() {
+        consume(vessel())
+
+        assertTrue(
+            player.getHeardSounds().any { it.sound.contains("glass", ignoreCase = true) },
+            player.getHeardSounds().toString()
+        )
+    }
+
+    @Test
     fun aConsumedSipPublishesTheEvent() {
         watchSips()
 
