@@ -26,7 +26,11 @@ class ShippedVesselPresetsTest {
 
         assertEquals(4, preset.maxSips)
         assertEquals(2, preset.sipsPerBottle)
-        assertEquals(2, preset.ingredients.size)
+        assertEquals(3, preset.ingredients.size)
+        assertTrue(
+            preset.ingredients.all { it is VesselIngredient.Material },
+            preset.ingredients.toString()
+        )
     }
 
     @Test
@@ -35,7 +39,8 @@ class ShippedVesselPresetsTest {
 
         assertEquals(6, preset.maxSips)
         assertEquals(2, preset.sipsPerBottle)
-        assertEquals(2, preset.ingredients.size)
+        assertEquals(4, preset.ingredients.size)
+        assertEquals(VesselIngredient.Vessel("carafe"), preset.ingredients.first())
     }
 
     @Test
