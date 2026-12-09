@@ -1,7 +1,5 @@
 package com.server.brewing.engine
 
-import kotlin.math.roundToInt
-
 /**
  * The arithmetic of the vessels.
  *
@@ -59,6 +57,9 @@ object SipEngine {
      * The score of a vessel after another bottle of the same brew was poured
      * into it: the average of the scores, weighted by the doses.
      *
+     * The average is cut down, never rounded up, so a vessel never reaches a
+     * score that its bottles did not reach.
+     *
      * @param oldScore   score of the brew in the vessel
      * @param oldSips    doses that were present in the vessel
      * @param addedScore score of the brew that was poured in
@@ -72,8 +73,9 @@ object SipEngine {
         if (total <= 0) {
             return oldScore.coerceIn(0, 100)
         }
-        val blended = (oldScore * old + addedScore * added).toDouble() / total
-        return blended.roundToInt().coerceIn(0, 100)
+        val weight = oldScore.coerceIn(0, 100).toLong() * old +
+            addedScore.coerceIn(0, 100).toLong() * added
+        return (weight / total).toInt().coerceIn(0, 100)
     }
 
     /**

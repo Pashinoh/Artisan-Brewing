@@ -85,6 +85,13 @@ class SipEngineTest {
     }
 
     @Test
+    fun theScoreOfAPourIsCutDownAndNeverRoundedUp() {
+        assertEquals(98, SipEngine.blendScore(98, 1, 99, 1))
+        assertEquals(94, SipEngine.blendScore(94, 1, 95, 1))
+        assertEquals(99, SipEngine.blendScore(99, 1, 99, 1))
+    }
+
+    @Test
     fun theScoreOfAnEmptyBlendIsTheScoreOfTheVessel() {
         assertEquals(97, SipEngine.blendScore(97, 0, 80, 0))
     }
