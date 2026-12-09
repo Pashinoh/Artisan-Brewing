@@ -15,12 +15,14 @@ package com.server.brewing.config
  * @param sipsLeft         doses that are still present
  * @param sipsTotal        pip slots the drink shows
  * @param baseDurationTicks duration of one dose, per effect type
+ * @param isWater          true when the vessel holds clean water, not a brew
  */
 data class PortionState(
     val vesselId: String?,
     val sipsLeft: Int,
     val sipsTotal: Int,
-    val baseDurationTicks: Map<String, Int>
+    val baseDurationTicks: Map<String, Int>,
+    val isWater: Boolean = false
 ) {
 
     companion object {
@@ -49,13 +51,14 @@ data class PortionState(
             }
             val vesselId = payload.vesselId()
             val base = payload.baseDurationByEffect().orEmpty()
+            val water = payload.isWater()
             if (vesselId != null && !capacities.containsKey(vesselId)) {
-                return PortionState(null, 1, 1, base)
+                return PortionState(null, 1, 1, base, water)
             }
             val slots = vesselId?.let { capacities[it] } ?: (payload.sipsTotal() ?: 1)
             val total = slots.coerceAtLeast(0)
             val left = (payload.sipsLeft() ?: 1).coerceIn(0, total)
-            return PortionState(vesselId, left, total, base)
+            return PortionState(vesselId, left, total, base, water)
         }
     }
 }

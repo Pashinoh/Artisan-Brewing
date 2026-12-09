@@ -3,11 +3,16 @@ package com.server.brewing.listener
 import com.server.brewing.PluginTestBase
 import com.server.brewing.config.BrewPayload
 import com.server.brewing.config.PortionState
+import com.server.brewing.engine.BrewStation
 import com.server.brewing.engine.HeatSource
 import com.server.brewing.engine.QualityTier
+import com.server.brewing.state.BrewContext
+import com.server.brewing.state.PackedBlockPos
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Material
+import org.bukkit.block.Block
 import org.bukkit.block.BlockFace
+import org.bukkit.block.data.Levelled
 import org.bukkit.block.data.Waterlogged
 import org.bukkit.event.Event
 import org.bukkit.event.block.Action
@@ -15,7 +20,9 @@ import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.meta.PotionMeta
+import org.bukkit.potion.PotionType
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -94,6 +101,29 @@ class VesselTransferListenerTest : PluginTestBase() {
             null,
             null
         )
+    }
+
+    /**
+     * A cauldron with clean water and no brew.
+     */
+    private fun idleCauldron(level: Int): Block {
+        val block = world.getBlockAt(0, 64, 0)
+        block.type = Material.WATER_CAULDRON
+        val data = requireNotNull(block.blockData as? Levelled)
+        data.level = level
+        block.blockData = data
+        return block
+    }
+
+    /**
+     * A cauldron with a running brew: its water is brew water, not clean
+     * water.
+     */
+    private fun brewingCauldron(): Block {
+        val block = idleCauldron(3)
+        world.getBlockAt(0, 63, 0).type = Material.MAGMA_BLOCK
+        plugin.sessions().register(BrewContext(world.uid, PackedBlockPos.of(block)))
+        return block
     }
 
     @Test
@@ -179,15 +209,62 @@ class VesselTransferListenerTest : PluginTestBase() {
     }
 
     @Test
-    fun aPourOfAnotherQualityIsRefused() {
+    fun aPourOfAnotherQualityDilutesTheBrew() {
         player.inventory.setItemInMainHand(vessel())
         pour()
 
         pour(bottle(tier = QualityTier.WEAK))
 
-        assertEquals(1, portionOf(player.inventory.itemInMainHand).sipsLeft)
-        assertEquals(Material.POTION, player.inventory.itemInOffHand.type)
-        assertNotNull(player.nextActionBar())
+        val payload = requireNotNull(plugin.beverages().payloadOf(player.inventory.itemInMainHand))
+        assertEquals(QualityTier.WEAK.name, payload.quality)
+        assertEquals(2, portionOf(player.inventory.itemInMainHand).sipsLeft)
+    }
+
+    @Test
+    fun ninetyNineAndNinetySevenBlendToNinetyEight() {
+        player.inventory.setItemInMainHand(vessel())
+
+        pour(scoredBottle(99))
+        pour(scoredBottle(97))
+
+        val payload = requireNotNull(plugin.beverages().payloadOf(player.inventory.itemInMainHand))
+        assertEquals(98, payload.score)
+    }
+
+    @Test
+    fun ninetyEightAndNinetyNineBlendToNinetyEight() {
+        player.inventory.setItemInMainHand(vessel())
+
+        pour(scoredBottle(98))
+        pour(scoredBottle(99))
+
+        val payload = requireNotNull(plugin.beverages().payloadOf(player.inventory.itemInMainHand))
+        assertEquals(98, payload.score)
+    }
+
+    @Test
+    fun aWeakBrewTakesThePrecisionBonusAway() {
+        player.inventory.setItemInMainHand(vessel())
+        pour(scoredBottle(99, highPrecision = true))
+        val before = requireNotNull(plugin.beverages().payloadOf(player.inventory.itemInMainHand))
+        assertEquals(1.25, before.potencyBonus())
+
+        pour(bottle(tier = QualityTier.WEAK))
+
+        val after = requireNotNull(plugin.beverages().payloadOf(player.inventory.itemInMainHand))
+        assertEquals(QualityTier.WEAK.name, after.quality)
+        assertNull(after.potencyBonus())
+    }
+
+    @Test
+    fun twoArtisanBrewsKeepTheArtisanTier() {
+        player.inventory.setItemInMainHand(vessel())
+
+        pour(scoredBottle(97))
+        pour(scoredBottle(97))
+
+        val payload = requireNotNull(plugin.beverages().payloadOf(player.inventory.itemInMainHand))
+        assertEquals(QualityTier.ARTISAN.name, payload.quality)
     }
 
     @Test
@@ -230,18 +307,121 @@ class VesselTransferListenerTest : PluginTestBase() {
 
     @Test
     fun aVesselIsRefusedAtTheBrewingStation() {
-        world.getBlockAt(0, 64, 0).type = Material.WATER_CAULDRON
-        world.getBlockAt(0, 63, 0).type = Material.MAGMA_BLOCK
+        brewingCauldron()
         player.inventory.setItemInMainHand(vessel())
 
         val event = interact()
         server.pluginManager.callEvent(event)
 
-        assertTrue(plugin.sessions().all().isEmpty())
+        assertTrue(plugin.sessions().all().isNotEmpty())
         // The station answered with its own refusal.
         val bar = requireNotNull(player.nextActionBar())
         val plain = PlainTextComponentSerializer.plainText().serialize(bar)
         assertTrue(plain.contains("Bottle the brew first"), plain)
+    }
+
+    @Test
+    fun aVesselScoopsWaterFromASource() {
+        val water = world.getBlockAt(0, 64, 0)
+        water.type = Material.WATER
+        player.tracedBlock = water
+        player.inventory.setItemInMainHand(vessel())
+
+        server.pluginManager.callEvent(interact())
+
+        val filled = player.inventory.itemInMainHand
+        assertEquals(Material.POTION, filled.type)
+        val meta = requireNotNull(filled.itemMeta as? PotionMeta)
+        assertEquals(PotionType.WATER, meta.basePotionType)
+        assertTrue(meta.customEffects.isEmpty())
+        val portion = portionOf(filled)
+        assertTrue(portion.isWater)
+        assertEquals(1, portion.sipsLeft)
+        assertEquals("◉ ○ ○", loreOf(filled).last())
+        val name = PlainTextComponentSerializer.plainText()
+            .serialize(requireNotNull(filled.itemMeta?.displayName()))
+        assertTrue(name.contains("Carafe"), name)
+        assertTrue(name.contains("Clean Water"), name)
+    }
+
+    @Test
+    fun aVesselScoopsWaterFromAnIdleCauldron() {
+        val cauldron = idleCauldron(3)
+        player.inventory.setItemInMainHand(vessel())
+
+        server.pluginManager.callEvent(interact())
+
+        assertEquals(1, portionOf(player.inventory.itemInMainHand).sipsLeft)
+        assertEquals(2, BrewStation.waterLevel(cauldron))
+    }
+
+    @Test
+    fun aWaterVesselRefillsACauldron() {
+        val cauldron = world.getBlockAt(0, 64, 0)
+        cauldron.type = Material.CAULDRON
+        player.inventory.setItemInMainHand(waterVessel(sipsLeft = 1))
+
+        server.pluginManager.callEvent(interact())
+
+        assertEquals(1, BrewStation.waterLevel(cauldron))
+        assertEquals(Material.GLASS_BOTTLE, player.inventory.itemInMainHand.type)
+        assertEquals(0, portionOf(player.inventory.itemInMainHand).sipsLeft)
+    }
+
+    @Test
+    fun aWaterVesselKeepsItsPipsWhenItRefillsACauldron() {
+        idleCauldron(1)
+        player.inventory.setItemInMainHand(waterVessel(sipsLeft = 2))
+
+        server.pluginManager.callEvent(interact())
+
+        val portion = portionOf(player.inventory.itemInMainHand)
+        assertTrue(portion.isWater)
+        assertEquals(1, portion.sipsLeft)
+    }
+
+    @Test
+    fun aBrewVesselRefusesWater() {
+        player.inventory.setItemInMainHand(vessel())
+        pour()
+        val water = world.getBlockAt(0, 64, 0)
+        water.type = Material.WATER
+        player.tracedBlock = water
+
+        server.pluginManager.callEvent(interact())
+
+        val portion = portionOf(player.inventory.itemInMainHand)
+        assertFalse(portion.isWater)
+        assertEquals(1, portion.sipsLeft)
+        assertNotNull(player.nextActionBar())
+    }
+
+    @Test
+    fun aWaterVesselRefusesABrew() {
+        player.inventory.setItemInMainHand(waterVessel(sipsLeft = 1))
+        player.inventory.setItemInOffHand(bottle())
+
+        server.pluginManager.callEvent(interact())
+
+        val portion = portionOf(player.inventory.itemInMainHand)
+        assertTrue(portion.isWater)
+        assertEquals(1, portion.sipsLeft)
+        assertEquals(Material.POTION, player.inventory.itemInOffHand.type)
+        assertNotNull(player.nextActionBar())
+    }
+
+    @Test
+    fun aWaterVesselIsDecantedIntoAWaterBottle() {
+        player.inventory.setItemInMainHand(waterVessel(sipsLeft = 2))
+        player.inventory.setItemInOffHand(ItemStack(Material.GLASS_BOTTLE))
+
+        server.pluginManager.callEvent(interact())
+
+        val bottle = player.inventory.itemInOffHand
+        assertEquals(Material.POTION, bottle.type)
+        val meta = requireNotNull(bottle.itemMeta as? PotionMeta)
+        assertEquals(PotionType.WATER, meta.basePotionType)
+        assertEquals(1, portionOf(player.inventory.itemInMainHand).sipsLeft)
     }
 
     @Test

@@ -120,6 +120,13 @@ class VesselConfigAndRecipesTest : PluginTestBase() {
     }
 
     @Test
+    fun aWaterVesselNeverStacks() {
+        val item = waterVessel(sipsLeft = 1)
+
+        assertEquals(1, item.getData(DataComponentTypes.MAX_STACK_SIZE))
+    }
+
+    @Test
     fun theEmptyVesselOfARecipeIsAGlassBottle() {
         val item = vessel()
 

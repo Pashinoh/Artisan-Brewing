@@ -48,6 +48,9 @@ data class BrewPayload(
         /** Extension entry that holds the duration multiplier of a high precision brew. */
         const val EXT_POTENCY_BONUS = "potency_bonus"
 
+        /** Extension entry that marks a vessel that holds clean water. */
+        const val EXT_IS_WATER = "is_water"
+
         private val GSON: Gson = GsonBuilder().serializeNulls().create()
 
         /**
@@ -136,6 +139,23 @@ data class BrewPayload(
      * The 1-based batch index of the bottle, or null.
      */
     fun batchIndex(): Int? = extensionNumber(EXT_BATCH_INDEX)?.toInt()
+
+    /**
+     * True when the vessel holds clean water instead of a brew.
+     *
+     * The extension object is parsed into untyped values, so the flag arrives
+     * as a boolean, as a number or as a word. Anything that is not a clear
+     * "yes" means the vessel holds a brew.
+     */
+    fun isWater(): Boolean = when (val value = ext?.get(EXT_IS_WATER)) {
+        is Boolean -> value
+        is Number -> value.toInt() != 0
+        is String -> {
+            val text = value.trim().lowercase()
+            text == "true" || text == "1" || text == "yes"
+        }
+        else -> false
+    }
 
     /**
      * A number of the extension object.

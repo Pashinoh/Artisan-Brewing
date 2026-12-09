@@ -188,6 +188,73 @@ class BeverageFactory(messages: MessageConfig) {
     }
 
     /**
+     * Builds a vessel that holds clean water.
+     *
+     * The water is a plain potion of the vanilla water type: it carries no
+     * effect and no brew, so a player can drink it without a sip of a brew.
+     * The pips show how much water is left.
+     *
+     * @param preset   vessel that holds the water
+     * @param sipsLeft pips of water that are present
+     */
+    fun createWaterVessel(preset: VesselPreset, sipsLeft: Int): ItemStack {
+        val left = sipsLeft.coerceIn(0, preset.maxSips)
+        val item = ItemStack(Material.POTION)
+        val meta = requireNotNull(item.itemMeta as? PotionMeta) {
+            "a potion item must carry potion metadata"
+        }
+        meta.setBasePotionType(PotionType.WATER)
+        meta.clearCustomEffects()
+        meta.displayName(
+            messages.render(preset.displayName)
+                .append(Component.text(" • "))
+                .append(messages.get("item.water-name"))
+        )
+        meta.lore(listOf(messages.render("<gray>${SensoryCues.pips(left, preset.maxSips)}")))
+        val payload = BrewPayload(
+            BrewPayload.CURRENT_VERSION,
+            null,
+            null,
+            0,
+            null,
+            null,
+            0L,
+            null,
+            mapOf(
+                BrewPayload.EXT_VESSEL_ID to preset.id,
+                BrewPayload.EXT_SIPS_LEFT to left,
+                BrewPayload.EXT_SIPS_TOTAL to preset.maxSips,
+                BrewPayload.EXT_IS_WATER to true
+            )
+        )
+        meta.persistentDataContainer.set(
+            payloadKey,
+            PersistentDataType.STRING,
+            payload.toJson()
+        )
+        item.itemMeta = meta
+        // Vessels of different sip states must never end up in one stack.
+        item.setData(DataComponentTypes.MAX_STACK_SIZE, 1)
+        return item
+    }
+
+    /**
+     * Builds a plain bottle of clean water.
+     *
+     * The bottle carries no payload: it is a vanilla water bottle, so it can
+     * be used at a cauldron and drunk like any other.
+     */
+    fun createWaterBottle(): ItemStack {
+        val item = ItemStack(Material.POTION)
+        val meta = requireNotNull(item.itemMeta as? PotionMeta) {
+            "a potion item must carry potion metadata"
+        }
+        meta.setBasePotionType(PotionType.WATER)
+        item.itemMeta = meta
+        return item
+    }
+
+    /**
      * The payload of an item, or null when the item carries none.
      */
     fun payloadOf(item: ItemStack): BrewPayload? {
@@ -435,6 +502,9 @@ class BeverageFactory(messages: MessageConfig) {
             ext.remove(BrewPayload.EXT_VESSEL_ID)
         }
         ext.putAll(portionEntries(portion))
+        if (!portion.isWater) {
+            ext.remove(BrewPayload.EXT_IS_WATER)
+        }
         return payload.copy(ext = ext)
     }
 
@@ -550,6 +620,9 @@ class BeverageFactory(messages: MessageConfig) {
             portion.vesselId?.let { ext[BrewPayload.EXT_VESSEL_ID] = it }
             ext[BrewPayload.EXT_SIPS_LEFT] = portion.sipsLeft
             ext[BrewPayload.EXT_SIPS_TOTAL] = portion.sipsTotal
+            if (portion.isWater) {
+                ext[BrewPayload.EXT_IS_WATER] = true
+            }
             if (portion.baseDurationTicks.isNotEmpty()) {
                 ext[BrewPayload.EXT_BASE_DURATION_TICKS] = baseDurationValue(portion.baseDurationTicks)
             }

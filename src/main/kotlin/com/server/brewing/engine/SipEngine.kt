@@ -79,6 +79,27 @@ object SipEngine {
     }
 
     /**
+     * The quality of a vessel after another bottle was poured into it.
+     *
+     * Two brews of the same quality keep that quality. Two brews of a
+     * different quality dilute each other, so the vessel holds the weak tier:
+     * a strong brew mixed with a weak one is not a strong brew any more.
+     *
+     * @param oldTier   tier of the brew in the vessel
+     * @param addedTier tier of the brew that was poured in
+     */
+    @JvmStatic
+    fun blendQuality(oldTier: QualityTier?, addedTier: QualityTier?): QualityTier {
+        if (oldTier == null) {
+            return addedTier ?: QualityTier.WEAK
+        }
+        if (addedTier == null) {
+            return oldTier
+        }
+        return if (oldTier == addedTier) oldTier else QualityTier.WEAK
+    }
+
+    /**
      * The numbers of a vessel after a pour.
      */
     data class PourResult(

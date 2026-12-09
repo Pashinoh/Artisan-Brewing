@@ -2,9 +2,11 @@ package com.server.brewing.listener
 
 import com.server.brewing.BrewingPlugin
 import com.server.brewing.api.BrewSippedEvent
+import com.server.brewing.config.PortionState
 import com.server.brewing.engine.SensoryCues
 import org.bukkit.Material
 import org.bukkit.Sound
+import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerItemConsumeEvent
@@ -25,7 +27,14 @@ class SipConsumeListener(private val plugin: BrewingPlugin) : Listener {
         val item = event.item
         val payload = plugin.beverages().payloadOf(item) ?: return
         val portion = plugin.beverages().portionOf(item, plugin.vessels().capacities())
-        if (payload.recipeId == null || portion == null || portion.sipsLeft <= 0) {
+        if (portion == null) {
+            return
+        }
+        if (portion.isWater) {
+            drinkWater(player, event, portion)
+            return
+        }
+        if (payload.recipeId == null || portion.sipsLeft <= 0) {
             // An empty vessel is not a drink, so it is refused instead of drunk.
             event.isCancelled = true
             player.playSound(
@@ -63,6 +72,42 @@ class SipConsumeListener(private val plugin: BrewingPlugin) : Listener {
         val view = plugin.brewData(item)
         if (view != null) {
             plugin.server.pluginManager.callEvent(BrewSippedEvent(view, event.player))
+        }
+    }
+
+    /**
+     * Drinks a vessel of clean water.
+     *
+     * The water puts a fire out and grants no effect at all. The vessel loses
+     * one pip, and the last pip leaves the empty vessel behind.
+     */
+    private fun drinkWater(
+        player: Player,
+        event: PlayerItemConsumeEvent,
+        portion: PortionState
+    ) {
+        if (portion.sipsLeft <= 0) {
+            event.isCancelled = true
+            player.playSound(
+                player.location,
+                Sound.BLOCK_GLASS_HIT,
+                SensoryCues.GLASS_TAP_VOLUME,
+                SensoryCues.GLASS_TAP_PITCH
+            )
+            plugin.messages().actionBar(player, "feedback.vessel-empty")
+            plugin.visualTask().holdHud(player)
+            return
+        }
+        val vessel = plugin.vessels().byId(portion.vesselId) ?: return
+        val left = portion.sipsLeft - 1
+        val replacement = if (left <= 0) {
+            plugin.vessels().createEmptyVessel(vessel)
+        } else {
+            plugin.beverages().createWaterVessel(vessel, left)
+        }
+        event.setReplacement(replacement)
+        if (player.fireTicks > 0) {
+            player.setFireTicks(0)
         }
     }
 }

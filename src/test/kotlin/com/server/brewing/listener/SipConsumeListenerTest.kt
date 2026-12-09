@@ -12,6 +12,7 @@ import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerItemConsumeEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.ItemStack
+import org.bukkit.inventory.meta.PotionMeta
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -187,5 +188,52 @@ class SipConsumeListenerTest : PluginTestBase() {
 
         assertEquals(0, sips)
         assertTrue(plugin.beverages().payloadOf(vessel())?.recipeId == null)
+    }
+
+    @Test
+    fun drinkingWaterPutsTheFireOut() {
+        player.setFireTicks(200)
+
+        consume(waterVessel(sipsLeft = 1))
+
+        assertEquals(0, player.fireTicks)
+    }
+
+    @Test
+    fun theLastPipOfWaterLeavesTheEmptyVessel() {
+        val event = consume(waterVessel(sipsLeft = 1))
+
+        val replacement = requireNotNull(event.replacement)
+        assertEquals(Material.GLASS_BOTTLE, replacement.type)
+        val payload = requireNotNull(plugin.beverages().payloadOf(replacement))
+        assertEquals("carafe", payload.vesselId())
+        assertEquals(0, payload.sipsLeft())
+    }
+
+    @Test
+    fun aWaterVesselKeepsItsPips() {
+        val event = consume(waterVessel(sipsLeft = 2))
+
+        val replacement = requireNotNull(event.replacement)
+        val portion = portionOf(replacement)
+        assertTrue(portion.isWater)
+        assertEquals(1, portion.sipsLeft)
+    }
+
+    @Test
+    fun waterCarriesNoEffect() {
+        val vessel = waterVessel(sipsLeft = 1)
+
+        val meta = requireNotNull(vessel.itemMeta as? PotionMeta)
+        assertTrue(meta.customEffects.isEmpty())
+    }
+
+    @Test
+    fun waterPublishesNoSip() {
+        watchSips()
+
+        consume(waterVessel(sipsLeft = 1))
+
+        assertEquals(0, sips)
     }
 }

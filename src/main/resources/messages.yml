@@ -17,6 +17,7 @@ feedback:
   vessel-empty: "<red>This vessel is empty."
   vessel-partial: "<red>This bottle is already partly drunk."
   vessel-blocked: "<red>Bottle the brew first, then pour it into a vessel."
+  vessel-water-mixed: "<red>Clean water and brew cannot share a vessel."
 
 aroma:
   hint: "<gray>Aroma of <recipe> <dark_gray>• <gray><tier> <dark_gray>• <gray><heat>"
@@ -41,6 +42,7 @@ command:
 item:
   ruined-name: "<red>Scorched Remnant"
   precision-prefix: "<gold>★ "
+  water-name: "<#B0E0FF>Clean Water"
   lore:
     quality: "<!i><#F16D34><tier> <dark_gray>• <white><score>/100"
     brewer: "<!i><dark_gray>Brewed by <gray><brewer>"

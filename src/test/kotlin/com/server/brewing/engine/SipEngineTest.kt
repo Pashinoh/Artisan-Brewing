@@ -95,4 +95,16 @@ class SipEngineTest {
     fun theScoreOfAnEmptyBlendIsTheScoreOfTheVessel() {
         assertEquals(97, SipEngine.blendScore(97, 0, 80, 0))
     }
+
+    @Test
+    fun theSameQualitySurvivesAPour() {
+        assertEquals(QualityTier.ARTISAN, SipEngine.blendQuality(QualityTier.ARTISAN, QualityTier.ARTISAN))
+        assertEquals(QualityTier.WEAK, SipEngine.blendQuality(QualityTier.WEAK, QualityTier.WEAK))
+    }
+
+    @Test
+    fun aDifferentQualityDilutesTheVessel() {
+        assertEquals(QualityTier.WEAK, SipEngine.blendQuality(QualityTier.ARTISAN, QualityTier.WEAK))
+        assertEquals(QualityTier.WEAK, SipEngine.blendQuality(QualityTier.WEAK, QualityTier.ARTISAN))
+    }
 }

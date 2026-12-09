@@ -69,6 +69,14 @@ abstract class PluginTestBase {
     }
 
     /**
+     * A vessel that holds clean water.
+     */
+    protected fun waterVessel(presetId: String = "carafe", sipsLeft: Int = 1): ItemStack {
+        val preset = requireNotNull(plugin.vessels().byId(presetId))
+        return plugin.beverages().createWaterVessel(preset, sipsLeft)
+    }
+
+    /**
      * The portion state of an item.
      */
     protected fun portionOf(item: ItemStack): PortionState =
