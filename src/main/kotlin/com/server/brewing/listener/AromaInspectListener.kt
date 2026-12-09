@@ -4,6 +4,8 @@ import com.server.brewing.BrewingPlugin
 import com.server.brewing.config.BrewPayload
 import com.server.brewing.engine.HeatSource
 import com.server.brewing.engine.SensoryCues
+import io.papermc.paper.event.player.PlayerItemFrameChangeEvent
+import io.papermc.paper.event.player.PlayerItemFrameChangeEvent.ItemFrameChangeAction
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder
 import org.bukkit.Color
@@ -12,6 +14,7 @@ import org.bukkit.Particle
 import org.bukkit.Sound
 import org.bukkit.entity.ItemFrame
 import org.bukkit.event.EventHandler
+import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerInteractAtEntityEvent
 import org.bukkit.event.player.PlayerInteractEntityEvent
@@ -26,18 +29,30 @@ import org.bukkit.inventory.EquipmentSlot
  */
 class AromaInspectListener(private val plugin: BrewingPlugin) : Listener {
 
-    @EventHandler(ignoreCancelled = true)
+    /**
+     * The frame never turns while it shows a brew.
+     *
+     * A rotation would turn the aroma to the wall, so the click that would
+     * turn the frame is refused. A sneaking player keeps the vanilla behavior.
+     */
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    fun onFrameChange(event: PlayerItemFrameChangeEvent) {
+        if (event.action != ItemFrameChangeAction.ROTATE) {
+            return
+        }
+        if (event.player.isSneaking) {
+            return
+        }
+        val payload = plugin.beverages().payloadOf(event.itemFrame.item) ?: return
+        if (payload.recipeId == null) {
+            return
+        }
+        event.isCancelled = true
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     fun onInteractEntity(event: PlayerInteractEntityEvent) {
-        // Paper fires this event and its PlayerInteractAtEntityEvent variant for
-        // one click, and the off hand fires an event of its own. Only the main
-        // hand answer runs, so one click never smells twice.
-        if (event is PlayerInteractAtEntityEvent || event.hand != EquipmentSlot.HAND) {
-            return
-        }
         val player = event.player
-        if (player.isSneaking) {
-            return
-        }
         val frame = event.rightClicked as? ItemFrame ?: return
         val item = frame.item
         if (item.type == Material.AIR) {
@@ -45,9 +60,20 @@ class AromaInspectListener(private val plugin: BrewingPlugin) : Listener {
         }
         val payload = plugin.beverages().payloadOf(item) ?: return
         val recipeId = payload.recipeId ?: return
+        if (player.isSneaking) {
+            return
+        }
 
         // The frame never turns: the click is answered, not passed on.
         event.isCancelled = true
+
+        // Paper fires this event and its PlayerInteractAtEntityEvent variant
+        // for one click, and the off hand fires an event of its own. Only the
+        // main hand of the click shows the aroma, so one click never smells
+        // twice.
+        if (event is PlayerInteractAtEntityEvent || event.hand != EquipmentSlot.HAND) {
+            return
+        }
 
         val recipe = plugin.recipes().byId(recipeId)
         val color = recipe?.color ?: Color.WHITE

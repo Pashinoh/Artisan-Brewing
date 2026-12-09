@@ -1,6 +1,8 @@
 package com.server.brewing.listener
 
 import com.server.brewing.PluginTestBase
+import io.papermc.paper.event.player.PlayerItemFrameChangeEvent
+import io.papermc.paper.event.player.PlayerItemFrameChangeEvent.ItemFrameChangeAction
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Material
 import org.bukkit.Particle
@@ -109,16 +111,16 @@ class AromaInspectListenerTest : PluginTestBase() {
     }
 
     @Test
-    fun theOffHandIsNotAnswered() {
+    fun theOffHandIsCancelledButSilent() {
         val event = smellOffHand(frameWith(bottle()))
 
-        assertFalse(event.isCancelled)
+        assertTrue(event.isCancelled)
         assertTrue(world.spawnedParticles.isEmpty())
         assertTrue(player.getHeardSounds().isEmpty())
     }
 
     @Test
-    fun theAtEntityVariantDoesNotSmellTwice() {
+    fun theAtEntityVariantIsCancelledButSilent() {
         val frame = frameWith(bottle())
         val event = PlayerInteractAtEntityEvent(
             player,
@@ -129,9 +131,55 @@ class AromaInspectListenerTest : PluginTestBase() {
 
         server.pluginManager.callEvent(event)
 
-        assertFalse(event.isCancelled)
+        assertTrue(event.isCancelled)
         assertTrue(world.spawnedParticles.isEmpty())
         assertTrue(player.getHeardSounds().isEmpty())
+    }
+
+    @Test
+    fun aFramedBrewIsNeverRotated() {
+        val frame = frameWith(bottle())
+        val event = PlayerItemFrameChangeEvent(
+            player,
+            frame,
+            bottle(),
+            ItemFrameChangeAction.ROTATE
+        )
+
+        server.pluginManager.callEvent(event)
+
+        assertTrue(event.isCancelled)
+    }
+
+    @Test
+    fun aSneakingPlayerMayRotateTheFrame() {
+        player.isSneaking = true
+        val frame = frameWith(bottle())
+        val event = PlayerItemFrameChangeEvent(
+            player,
+            frame,
+            bottle(),
+            ItemFrameChangeAction.ROTATE
+        )
+
+        server.pluginManager.callEvent(event)
+
+        assertFalse(event.isCancelled)
+    }
+
+    @Test
+    fun aFrameWithoutABrewMayRotate() {
+        val frame = frameWith(ItemStack(Material.DIAMOND))
+        val event = PlayerItemFrameChangeEvent(
+            player,
+            frame,
+            ItemStack(Material.DIAMOND),
+            ItemFrameChangeAction.ROTATE
+        )
+
+        server.pluginManager.callEvent(event)
+
+        assertFalse(event.isCancelled)
     }
 
     @Test
