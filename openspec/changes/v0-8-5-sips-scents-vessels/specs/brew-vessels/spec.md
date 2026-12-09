@@ -145,19 +145,19 @@ The system SHALL pour a brewed bottle into a custom vessel when the player holds
 - **WHEN** a player pours a bottle into a vessel that cannot take the whole contribution
 - **THEN** the vessel keeps its sips, the bottle stays in its hand, and the refusal is shown in the Action Bar
 
-### Requirement: Two brews never share a vessel
-The system SHALL refuse a pour when the brewed bottle and the vessel hold a different recipe or a different quality, so that the contents of a vessel always belong to a single brew.
+### Requirement: Two recipes never share a vessel
+The system SHALL refuse a pour when the brewed bottle and the vessel hold a different recipe, so that the contents of a vessel always belong to a single brew, and SHALL blend the quality of the bottle into the vessel when the recipe matches.
 
 #### Scenario: A different recipe is refused
 - **WHEN** a player pours a bottle of another recipe into a filled vessel
 - **THEN** the vessel keeps its sips, the bottle stays in its hand, and the refusal is shown in the Action Bar
 
-#### Scenario: A different quality is refused
-- **WHEN** a player pours a bottle of another quality into a filled vessel
-- **THEN** the vessel keeps its sips, the bottle stays in its hand, and the refusal is shown in the Action Bar
+#### Scenario: A different quality is blended
+- **WHEN** a player pours a bottle of another quality into a vessel that holds the same recipe
+- **THEN** the vessel holds that pour and its quality becomes the weak tier
 
 ### Requirement: The score of a vessel is the weighted average of its bottles
-The system SHALL blend the score of a vessel that receives another bottle of the same brew as the weighted average of the score of the vessel and the score of the bottle, weighted by their sips and cut down to the next lower whole number, and SHALL recompute the potency bonus of the vessel from that blended score and the high precision threshold.
+The system SHALL blend the score of a vessel that receives another bottle of the same recipe as the weighted average of the score of the vessel and the score of the bottle, weighted by their sips and cut down to the next lower whole number, and SHALL recompute the potency bonus of the vessel from that blended score and the high precision threshold.
 
 #### Scenario: The blended score is cut down
 - **WHEN** a vessel of score 98 receives a bottle of score 99
@@ -170,6 +170,17 @@ The system SHALL blend the score of a vessel that receives another bottle of the
 #### Scenario: The potency bonus follows the blended score
 - **WHEN** the blended score of a vessel falls below the high precision threshold
 - **THEN** the vessel carries no potency bonus
+
+### Requirement: A different quality dilutes the vessel
+The system SHALL keep the quality of a vessel when the bottle poured into it has the same quality, SHALL lower the vessel to the weak tier when the two qualities differ, and SHALL keep the artisan tier of two artisan brews while their potency bonus follows the blended score.
+
+#### Scenario: An artisan brew mixed with a weak brew becomes weak
+- **WHEN** a player pours a weak bottle into a vessel that holds an artisan brew of the same recipe
+- **THEN** the vessel holds the weak tier and carries no potency bonus
+
+#### Scenario: Two artisan brews stay artisan
+- **WHEN** a player pours an artisan bottle into a vessel that holds an artisan brew of the same recipe
+- **THEN** the vessel keeps the artisan tier and its potency bonus follows the blended score
 
 ### Requirement: A vessel is decanted into a bottle
 The system SHALL decant sips from a filled custom vessel into a plain glass bottle when the player holds the filled vessel in one hand and an empty glass bottle in the other hand, moving up to the number of sips the vessel takes from one bottle into that bottle, and the vessel SHALL keep the sips that were not moved.
@@ -233,16 +244,71 @@ The system SHALL do nothing and say nothing when both hands hold empty container
 - **WHEN** a player right-clicks with an empty vessel and an empty glass bottle
 - **THEN** neither item changes and no refusal is shown
 
-### Requirement: A vessel never scoops water
-The system SHALL cancel the interaction when a player holds a vessel in either hand and looks at water within five blocks, tracing the blocks with `FluidCollisionMode.SOURCE_ONLY`, so that a vessel never becomes a bottle of water.
+### Requirement: A vessel holds clean water
+The system SHALL let a custom vessel hold clean water up to the sip limit of its preset, marked by the extension entry `is_water`, so that a vessel can carry water from a source to a cauldron.
 
-#### Scenario: A vessel aimed at water is refused
-- **WHEN** a player holds a vessel and looks at a water source or a waterlogged block
-- **THEN** the interaction is cancelled and the vessel keeps its contents
+#### Scenario: A vessel takes a pip of water
+- **WHEN** a player right-clicks a water source or a waterlogged block with an empty vessel
+- **THEN** the vessel holds one pip of clean water and the click is answered
 
-#### Scenario: The off hand is guarded as well
-- **WHEN** a player holds a vessel in the off hand and looks at water
-- **THEN** the interaction is cancelled
+#### Scenario: A vessel takes a pip from an idle cauldron
+- **WHEN** a player right-clicks a water cauldron that carries no session with an empty vessel
+- **THEN** the vessel holds one pip of clean water and the cauldron loses one water level
+
+### Requirement: A water vessel is a potion of water
+The system SHALL build a vessel that holds clean water as a brand-new `Material.POTION` of the vanilla water type that carries no effect, is named after the vessel and the clean water it holds, and shows one pip per slot, so that it never grants a brew effect.
+
+#### Scenario: A water vessel carries no effect
+- **WHEN** a vessel that holds clean water is inspected
+- **THEN** it is a potion of the vanilla water type with no custom effect and a maximum stack size of one
+
+#### Scenario: A water vessel shows its pips
+- **WHEN** a vessel that holds two pips of clean water is inspected
+- **THEN** its lore shows two filled pips and one empty pip
+
+### Requirement: A water vessel gives its water back
+The system SHALL pour one pip of clean water from a vessel into an empty cauldron or into an idle water cauldron below level three when the player right-clicks that cauldron with the vessel, and SHALL leave the empty vessel behind when the last pip leaves the vessel.
+
+#### Scenario: A water vessel refills a cauldron
+- **WHEN** a player right-clicks an empty cauldron with a vessel that holds clean water
+- **THEN** the cauldron holds one water level and the vessel holds one pip less
+
+#### Scenario: The last pip leaves the empty vessel
+- **WHEN** a player right-clicks a cauldron with a vessel that holds one pip of clean water
+- **THEN** the cauldron holds one water level and the empty vessel is left in the hand
+
+### Requirement: Drinking water puts the fire out
+The system SHALL replace a consumed vessel of clean water with the same vessel carrying one pip less, SHALL grant no effect at all, and SHALL extinguish a burning player, and SHALL leave the empty vessel behind when the last pip is drunk.
+
+#### Scenario: A sip of water is drunk
+- **WHEN** a player drinks a vessel that holds clean water
+- **THEN** the vessel holds one pip less and the player has no new effect
+
+#### Scenario: The fire goes out
+- **WHEN** a burning player drinks a vessel that holds clean water
+- **THEN** the player is no longer on fire
+
+#### Scenario: The last pip leaves the empty vessel
+- **WHEN** a player drinks the last pip of clean water
+- **THEN** the empty vessel is left in the hand
+
+### Requirement: Clean water is decanted into a plain bottle
+The system SHALL decant a vessel of clean water into a plain glass bottle as a vanilla water bottle and SHALL keep the pips that were not moved in the vessel.
+
+#### Scenario: Water is decanted
+- **WHEN** a player right-clicks a plain glass bottle with a vessel that holds clean water
+- **THEN** the bottle is a vanilla water bottle and the vessel holds one pip less
+
+### Requirement: Water and brew never share a vessel
+The system SHALL refuse a pour of a brewed bottle into a vessel that holds clean water, and SHALL refuse to scoop water into a vessel that holds a brew, so that a vessel never mixes clean water with a brew.
+
+#### Scenario: A brew is refused at a water vessel
+- **WHEN** a player pours a brewed bottle into a vessel that holds clean water
+- **THEN** both items keep their contents and the refusal is shown in the Action Bar
+
+#### Scenario: Water is refused at a brew vessel
+- **WHEN** a player scoops water with a vessel that holds a brew
+- **THEN** the vessel keeps its brew and the refusal is shown in the Action Bar
 
 ### Requirement: A vessel is refused at the brewing station
 The system SHALL refuse a vessel at a brewing station and SHALL tell the player in the Action Bar to bottle the brew first before pouring it into a vessel.

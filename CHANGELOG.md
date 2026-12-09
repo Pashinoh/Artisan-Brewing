@@ -8,23 +8,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-The stabilization of the v0.8.5 beta: the aroma crash is gone, a vessel is a container that never
-scoops water, and the two hands make exactly one decision per click.
+The stabilization of the v0.8.5 beta: the aroma crash is gone, a vessel is a container that stores
+clean water, and the two hands make exactly one decision per click.
 
 ### Fixed
 
 - The aroma wisps carry the spell data of the recipe, so the particle no longer fails with an invalid
   data type and the inspection no longer breaks the interaction.
-- One click on a frame answers once: the at-entity variant of the interaction and the click of the
-  off hand are ignored, and a frame that holds a vessel without a brew is left alone.
+- One click on a frame answers once: the interaction is cancelled for the main hand, for the off hand,
+  and for the at-entity variant, but the wisps and the cue play only for the main hand, and a frame
+  that holds a vessel without a brew is left alone.
+- Rotation of a framed brew is cancelled at lowest priority, so the aroma cannot be turned to the
+  wall, but a sneaking player can still rotate frames.
 - Drinking an empty vessel is refused: the consume event is cancelled, the glass taps dull, and the
   Action Bar says that the vessel is empty.
 - Pouring and decanting work with either hand holding the vessel, a bottle that was already partly
   drunk is refused, and a stack of glass bottles loses exactly one bottle to a decant instead of the
   whole stack.
-- A vessel never scoops water any more: the listener looks along the sight of the player with
-  `FluidCollisionMode.SOURCE_ONLY` and cancels the click when a vessel in either hand looks at a
-  water source or a waterlogged block.
+- A vessel stores clean water taken from a water source, a waterlogged block, or an idle cauldron,
+  and gives it back to an empty or an idle cauldron below level three. Drinking it puts a fire out and
+  grants no effect. Decanting it into a plain glass bottle yields a vanilla water bottle.
+- Water and brew never share a vessel: pouring a brew into a water vessel or scooping water into a
+  brew vessel is refused with `feedback.vessel-water-mixed`.
 - A refused pour or decant cancels the click, so the bottle that was refused is never drunk by the
   same click.
 - One click moves liquid once: the off hand never pours and then decants what it just poured.
@@ -45,6 +50,8 @@ scoops water, and the two hands make exactly one decision per click.
   flask (at most 6 sips, 1 sip per poured bottle).
 - The brewing station refuses a vessel with an Action Bar hint that tells the player to bottle the
   brew first.
+- A different quality dilutes a vessel to the weak tier when the recipe matches.
+- The `is_water` flag in the payload `ext` indicates when a vessel holds clean water.
 
 ### Added
 
@@ -52,6 +59,12 @@ scoops water, and the two hands make exactly one decision per click.
   of another preset. The traveler's flask is now crafted from the empty carafe, leather, a copper
   ingot, and an amethyst shard; the carafe from glass, brick, and honeycomb. A missing or cyclic
   prerequisite is reported in the log and the preset is skipped.
+- `SipEngine.blendQuality` blends quality tiers: same quality keeps tier, different quality
+  dilutes to WEAK, two ARTISAN brews keep ARTISAN.
+- The clean water storage feature: vessels can now hold clean water from sources, waterlogged
+  blocks, or idle cauldrons, and return water to a cauldron when right-clicked.
+- `feedback.vessel-water-mixed` message key for the refusal of water and brew in one vessel.
+- `item.water-name` message key for the display name of water in a vessel.
 - `CONTRIBUTING.md` documents the design principles, the spec-driven workflow, the branching rules,
   the code-quality rules, and the four gates. `README.md` was reduced to the pitch, the player guide,
   the quick start, the runtime files, and the administrator commands.
@@ -65,15 +78,15 @@ A bottle becomes a portion, a portion can be smelled, and the vessel decides the
 - Multi-sip drinks: the payload `ext` gains `vessel_id`, `sips_left`, `sips_total`, and
   `base_duration_ticks`, and every effect of a divided drink carries its share of the undivided
   duration. The lore shows one pip per sip (`◉` present, `○` taken) and never a duration in seconds.
-- The vessels `carafe` (at most 4 sips, 2 sips per poured bottle) and `travelers_flask` (at most 6
+- The vessels `carafe` (at most 3 sips, 1 sip per poured bottle) and `travelers_flask` (at most 6
   sips, 2 sips per poured bottle), defined in the new `vessels.yml` and crafted through one shapeless
   recipe each under `artisanbrewing:vessel_<id>`.
 - Two-handed transfers: a brewed bottle is poured from the off hand into the vessel in the main hand,
   and sips are decanted from a vessel back into a glass bottle. A pour is refused when the vessel
   cannot take the whole contribution or when the recipe or the quality differs.
 - Aroma inspection: right-clicking an `ITEM_FRAME` or `GLOW_ITEM_FRAME` that holds a brewed drink
-  releases two wisps in the tint of the recipe, plays a quiet inhale, and shows a qualitative hint on
-  the Action Bar for 1.5 seconds. A sneaking player keeps the vanilla frame behavior.
+  releases two wisps in the tint of the recipe, plays a quiet inhale, and shows a qualitative hint
+  on the Action Bar for 1.5 seconds. A sneaking player keeps the vanilla frame behavior.
 - The public API in `com.server.brewing.api`: `BrewData`, a read-only view of a brew, and
   `BrewSippedEvent`, published for every consumed sip.
 

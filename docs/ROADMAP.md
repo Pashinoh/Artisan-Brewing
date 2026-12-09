@@ -45,16 +45,20 @@ A bottle becomes a portion, a portion can be smelled, and the vessel decides the
 - **Multi-Sip.** `sips_left` and `sips_total` in the payload `ext`. A sip is one full dose, so the effect time of a drink is never divided and never cut down. The lore shows pips (`◉` for remaining, `○` for consumed), never seconds, and the number of pips of a vessel is the capacity of its preset.
 - **Aroma Inspection.** Right-clicking an `ITEM_FRAME` or `GLOW_ITEM_FRAME` that holds a brewed drink
   releases two colored wisps, plays a quiet inhale, and shows a hint on the Action Bar for 1.5 seconds
-  (recipe name, tier, heat source). Sneak-clicking places or rotates the frame without destroying it,
-  one click answers once, and a frame that holds an empty vessel is left alone.
+  (recipe name, tier, heat source). Sneak-clicking places or rotates the frame without destroying it.
+  One click answers once, a framed brew never rotates unless the player sneaks, and the click is
+  cancelled for both hands (feedback emitted only for the main hand). The built-in fallback ensures
+  the hint is shown even when the server's messages file predates the key.
 - **Vessels.** The shipped `vessels.yml` defines two presets: `carafe` (at most 3 sips, 1 sip per
   poured bottle) and `travelers_flask` (at most 6 sips, 1 sip per poured bottle). Each has a crafting
   recipe under `artisanbrewing:vessel_<id>`, and an ingredient may be `vessel:<id>`, so the traveler's
   flask is crafted from the empty carafe. Pouring and decanting are two-handed and work with either
-  hand holding the vessel. Different brews cannot mix in one vessel, the score of a vessel is the
-  weighted average of its bottles cut down to the next lower whole number, a partly drunk bottle is
-  refused, a refused transfer cancels the click, one click moves liquid once, a vessel never scoops
-  water, and an empty vessel grants no effect and cannot be drunk.
+  hand holding the vessel. A different recipe is refused, a different quality dilutes to the weak tier,
+  the score is the weighted average cut down, a partly drunk bottle is refused, a refused transfer
+  cancels the click, and one click moves liquid once. A vessel stores clean water instead of refusing
+  water entirely: it takes a pip from a source or an idle cauldron and gives it back to a cauldron.
+  Water and brew never share a vessel. An empty vessel grants no effect and cannot be drunk.
+  The brewing station refuses a vessel with a hint to bottle the brew first.
 
 ## v0.9.0 — *Terroir & Mortar* `[Planned]`
 
@@ -116,7 +120,8 @@ Looks and taste.
 | D5 | Extraction uses `System.nanoTime()`, aging uses wall-clock | A brew must survive a restart; a cask must age while the server is down |
 | D6 | Prepared ingredients match through one `IngredientMatcher` | Grinding and drying must not touch the session rules, and other plugins need the same door |
 | D7 | An unknown vessel falls back to the plain `GLASS_BOTTLE` | A missing config never produces a broken item |
-| D8 | A cask ages only inside an opt-in `BARREL` | Nothing changes a bottle without the player asking for it |
+| D8 | A vessel stores clean water | A vessel is a container for liquids, and the plugin takes water over itself rather than leaving the vessel to vanilla |
+| D9 | A cask ages only inside an opt-in `BARREL` | Nothing changes a bottle without the player asking for it |
 
 ## Architectural Guardrails
 

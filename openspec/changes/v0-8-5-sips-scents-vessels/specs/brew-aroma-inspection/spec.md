@@ -26,15 +26,26 @@ The system SHALL answer a right click on an `ITEM_FRAME` or a `GLOW_ITEM_FRAME` 
 - **THEN** the released wisps carry the color of the recipe as their particle data
 
 ### Requirement: One click answers once
-The system SHALL answer a single right click on a frame exactly once, so that a click that the server reports both as an entity interaction and as an at-entity interaction does not release the wisps twice, and SHALL answer the click of the main hand only.
+The system SHALL cancel the interaction of a right click on a frame that holds a brew for the main hand and for the off hand, and SHALL answer that click with the wisps, the cue, and the Action Bar hint exactly once, so that a click that the server reports both as an entity interaction and as an at-entity interaction does not release the wisps twice.
 
 #### Scenario: One click smells once
 - **WHEN** a player right-clicks a frame that holds a brewed bottle
 - **THEN** the wisps and the inhale cue play once and not twice
 
-#### Scenario: The off hand is not answered
+#### Scenario: The off hand is cancelled but silent
 - **WHEN** a player right-clicks a frame with the off hand
-- **THEN** no wisp and no cue play
+- **THEN** the interaction is cancelled and no wisp and no cue play
+
+### Requirement: A framed brew never rotates
+The system SHALL cancel a rotation of an item frame that holds a brew, so that the aroma of the brew cannot be turned to the wall, and SHALL leave the rotation to a sneaking player.
+
+#### Scenario: A framed brew is not rotated
+- **WHEN** a player rotates a frame that holds a brewed bottle
+- **THEN** the rotation is cancelled and the frame keeps its item
+
+#### Scenario: A sneaking player rotates the frame
+- **WHEN** a sneaking player rotates a frame that holds a brewed bottle
+- **THEN** the rotation is not cancelled
 
 ### Requirement: The aroma hint is qualitative
 The system SHALL show an aroma hint in the Action Bar for 1.5 seconds when a framed brew is smelled, naming the display name of the recipe, the qualitative tier cue of that brew, and the heat source it was brewed with, and the hint SHALL carry no score, no duration, and no number of seconds.
@@ -72,3 +83,9 @@ The system SHALL leave a frame that holds a vessel without a brew alone, so that
 - **WHEN** a player right-clicks an item frame that holds an empty vessel
 - **THEN** the interaction is not cancelled and no wisp and no cue play
 
+### Requirement: The aroma hint is always available
+The system SHALL provide the aroma hint as a built-in fallback of the message configuration, so that the hint is shown even when the messages file of the server predates it.
+
+#### Scenario: The hint survives an older messages file
+- **WHEN** the messages file of the server carries no aroma hint
+- **THEN** the aroma hint is still shown in the Action Bar

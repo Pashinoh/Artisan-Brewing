@@ -28,11 +28,14 @@ thermal-extraction brewing station. No client mod, no resource pack, no NMS.
 - The **carafe** (glass, brick, honeycomb) holds three sips, the **traveler's flask** (empty carafe,
   leather, copper ingot, amethyst shard) holds six. Craft them in the grid; the flask needs the
   *empty* carafe, a filled one does not work.
-- A vessel is a container for a brew, not a scoop: it never fills itself with water, and one click
-  moves liquid once.
+- A vessel holds a brew OR clean water, never both. Right-click a water source, a waterlogged block,
+  or an idle cauldron with an empty vessel to scoop water; right-click a cauldron with a water
+  vessel to pour it back. One click moves liquid once.
 - Right-click an item frame that holds a brewed drink to smell it: two wisps in the tint of the
   recipe, a quiet inhale, and a hint on the Action Bar. A sneaking player keeps the vanilla frame
-  behavior.
+  behavior, and rotates the frame if it holds a brew.
+- Pouring into or scooping into a vessel that holds the opposite liquid type is refused with a
+  warning.
 
 ## Runtime Files
 

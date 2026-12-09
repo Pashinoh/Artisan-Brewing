@@ -10,6 +10,8 @@
 
 - [x] 2.1 Add `engine/SipEngine.kt` as a pure object with `doseTicks(baseTicks)` that returns the undivided duration of a dose, so that a sip is one full dose and is never cut down — verify: `SipEngineTest` asserts that a dose keeps the whole duration and that the duration never changes while the liquid is divided
 - [x] 2.2 Add the vessel arithmetic to `SipEngine` as transformations over the base duration, the total, and the left count: the sips a pour adds, the sips a decant moves, and the new base, total, and left of each side — verify: `SipEngineTest` covers a pour into an empty vessel, a pour into a partly filled vessel, a decant that leaves sips behind, and a decant that empties the vessel, and asserts that the base duration of the liquid never changes while it is divided
+- [x] 2.3 Add `SipEngine.blendScore` for weighted average blending cut down — verify: tests assert 98+99=98, 94+95=94, 99+99=99
+- [x] 2.4 Add `SipEngine.blendQuality` for quality blending, same quality keeps tier, different quality dilutes to WEAK, two ARTISAN keep ARTISAN — verify: tests assert ARTISAN+ARTISAN=ARTISAN, ARTISAN+WEAK=WEAK, WEAK+WEAK=WEAK
 
 ## 3. The drink item: the full dose and the pips
 
@@ -33,11 +35,12 @@
 
 ## 6. Vessels: the transfers
 
-- [x] 6.1 Add `listener/VesselTransferListener.kt` that pours a brewed bottle from the off hand into the vessel in the main hand, adding the sips the vessel takes from one bottle without passing its sip limit, and replacing the bottle in the off hand with an empty glass bottle — verify: a test asserts the sips of the vessel and the empty glass bottle
-- [x] 6.2 Refuse a pour when the vessel cannot take the whole contribution, and refuse a pour when the recipe or the quality of the bottle differs from the brew in the vessel, keeping both items and showing the refusal in the Action Bar — verify: a test asserts the three refusals and that the items did not change
-- [x] 6.3 Make the same listener decant sips from a filled vessel in the main hand into an empty glass bottle in the off hand, moving up to the sips the vessel takes from one bottle and keeping the rest in the vessel — verify: a test asserts the split of the sips and the bottle that was produced
-- [x] 6.4 Run the vessel listener at `EventPriority.LOWEST`, ignore a cancelled event, and cancel the event it handles, and make the brewing station listener return early on a cancelled event — verify: a test asserts that a vessel in the main hand never reaches the brewing station as an ingredient
-- [x] 6.5 Make sure no crafting recipe moves liquid, so that a filled vessel in a crafting grid never yields sips — verify: a test asserts that the registered recipes of the plugin produce no result that carries a payload
+- [x] 6.1 Add `listener/VesselTransferListener.kt` that pours a brewed bottle from the off hand into the vessel in the main hand, adding the sips the vessel takes from one bottle without passing its sip limit, and replacing the bottle with an empty glass bottle — verify: a test asserts the sips of the vessel and the empty glass bottle
+- [x] 6.2 Refuse a pour when the vessel cannot take the whole contribution, when the recipe of the bottle differs from the brew in the vessel, when the bottle was already partly drunk, or when the vessel holds clean water, keeping both items and showing the refusal in the Action Bar — verify: the test asserts the four refusals and that the items did not change
+- [x] 6.3 Blend the quality: when the recipe matches, a different quality is blended and dilutes the vessel to the weak tier; same quality keeps the tier; two artisan brews keep artisan tier — verify: tests assert the quality blending rules and the score blending
+- [x] 6.4 Make the same listener decant sips from a filled vessel in the main hand into an empty glass bottle in the off hand, moving up to the sips the vessel takes from one bottle and keeping the rest in the vessel — verify: a test asserts the split of the sips and the bottle that was produced
+- [x] 6.5 Run the vessel listener at `EventPriority.LOWEST`, ignore a cancelled event, and cancel the event it handles, and make the brewing station listener return early on a cancelled event — verify: a test asserts that a vessel in the main hand never reaches the brewing station as an ingredient
+- [x] 6.6 Make sure no crafting recipe moves liquid, so that a filled vessel in a crafting grid never yields sips — verify: a test asserts that the registered recipes of the plugin produce no result that carries a payload
 
 ## 7. Aroma inspection
 
@@ -45,6 +48,9 @@
 - [x] 7.2 Release two subtle wisps in the tint of the recipe of the brew and play a quiet inhale cue, both taken from `SensoryCues` — verify: the test asserts the particle count and the sound of the answer
 - [x] 7.3 Show the aroma hint in the Action Bar for 1.5 seconds through `HudPriorityLock`, naming the display name of the recipe, the qualitative tier cue, and the heat source, and carrying no number — verify: a test asserts the content of the hint and that no second count is in it
 - [x] 7.4 Leave a sneaking player alone, so that the frame still rotates and the interaction is not cancelled — verify: a test asserts that a sneaking click is not answered and not cancelled
+- [x] 7.5 Handle `PlayerItemFrameChangeEvent` at `EventPriority.LOWEST` with `ignoreCancelled = true`: cancel rotation of a frame that holds a brew unless the player sneaks — verify: tests assert rotation is cancelled for a brew, allowed for empty vessel, allowed for sneaking player
+- [x] 7.6 Cancel the interaction for both main hand and off hand, but emit feedback only once for the main hand — verify: test asserts off hand is cancelled silently, main hand emits wisps and hint
+- [x] 7.7 Provide `aroma.hint` as a built-in fallback in `MessageConfig` — verify: test asserts hint is shown even when messages file lacks the key
 
 ## 8. The public API
 
@@ -76,7 +82,6 @@
 - [x] 11.7 Register the prerequisite as an exact choice of the empty vessel, so that a filled vessel and a plain bottle never craft an upgrade — verify: the tests assert that a plain bottle and a filled carafe do not craft the traveler's flask
 - [x] 11.8 Ship the carafe from glass, brick, and honeycomb, and the traveler's flask from the empty carafe, leather, a copper ingot, and an amethyst shard — verify: the test asserts the ingredients of the shipped presets
 - [x] 11.9 Write `CONTRIBUTING.md`, simplify `README.md`, and sync `docs/DESIGN.md`, `docs/ROADMAP.md`, and the changelog — verify: the documents name the prerequisites, the empty vessel, the symmetric transfer, and the four gates
-- [x] 11.10 Run the four gates on the branch — verify: `.\gradlew.bat clean build --no-daemon` reports `BUILD SUCCESSFUL`, the jar audit reports `OVERALL: PASS`, the smoke test reports 26.1.2, 26.2, and 26.3 all `PASS`, and `openspec validate --all --strict` reports 0 failed
 
 ## 12. Stabilization of the released beta: the second round
 
@@ -88,3 +93,18 @@
 - [x] 12.6 Tell the player at the brewing station to bottle the brew first before pouring it into a vessel — verify: the listener test asserts the wording of the Action Bar refusal
 - [x] 12.7 Sync the change folder, `docs/DESIGN.md`, `docs/ROADMAP.md`, `CHANGELOG.md`, and `README.md` with the floor averaging and the source-only water protection — verify: the documents name both rules and carry no stale statement about divided sips or the old sip counts
 - [x] 12.8 Run the four gates on the settled state — verify: `.\gradlew.bat clean build --no-daemon` reports `BUILD SUCCESSFUL`, the jar audit reports `OVERALL: PASS`, the smoke test reports 26.1.2, 26.2, and 26.3 all `PASS`, and `openspec validate --all --strict` reports 0 failed
+
+## 13. Stabilization of the released beta: the third round
+
+- [x] 13.1 Blend quality: same quality keeps tier, different quality dilutes to WEAK, two ARTISAN keep ARTISAN — verify: `SipEngine.blendQuality` tests assert the three cases
+- [x] 13.2 The score is weighted average cut down: 99+97=98, 98+99=98, 99+99=99 — verify: `SipEngine.blendScore` tests assert these exact values
+- [x] 13.3 Scoop water into an empty vessel from a water source, waterlogged block, or idle cauldron — verify: tests assert the vessel gains a pip, the cauldron loses one level, and the click is answered
+- [x] 13.4 Refill a cauldron from a water vessel, leaving the empty vessel in hand when the last pip is poured — verify: test asserts the cauldron gains a water level, the vessel loses a pip, and the empty vessel appears in hand
+- [x] 13.5 Drink a water vessel: extinguish fire, grant no effect, leave empty vessel in hand — verify: test asserts the player is no longer on fire, has no potion effect, and receives an empty vessel
+- [x] 13.6 Decant water into a plain glass bottle as a vanilla water bottle — verify: test asserts the bottle is a water potion and the vessel loses one pip
+- [x] 13.7 Refuse pouring brew into a water vessel and refuse scooping water into a brew vessel — verify: listener tests assert refusal with `feedback.vessel-water-mixed`
+- [x] 13.8 Cancel rotation of a framed brew, allow sneaking to rotate — verify: rotation tests assert the frame is not rotated for a brew, allowed for empty vessel, allowed for sneaking
+- [x] 13.9 Cancel interaction for both hands but emit feedback only once for the main hand — verify: test asserts off hand is cancelled silently, main hand emits wisps and hint
+- [x] 13.10 Built-in fallback for aroma hint — verify: `MessageConfig` test asserts the hint is shown even when the messages file lacks `aroma.hint`
+- [x] 13.11 Sync documentation with all changes — verify: docs/DESIGN.md, docs/ROADMAP.md, CHANGELOG.md, README.md reflect all new behaviors
+- [x] 13.12 Run documentation validation and four gates — verify: `openspec validate --all --strict` reports 0 failed, build passes, jar audit passes, smoke test passes

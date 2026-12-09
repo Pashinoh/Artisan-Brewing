@@ -38,6 +38,7 @@ Decision D4 of the roadmap fixes the schema version at `1` and reserves `ext` fo
 | `sips_left` | Int | sips still present |
 | `sips_total` | Int | the number of sips the liquid is currently divided into |
 | `base_duration_ticks` | Int or Map | the undivided duration of the effects, in ticks |
+| `is_water` | Boolean | true when the vessel holds clean water |
 
 `base_duration_ticks` is a number when every effect of the drink has the same duration and a map from effect type to duration when they differ, because a drink with two effects of different length cannot be described by one number.
 
@@ -82,8 +83,9 @@ newScore = (oldScore * oldSips + addedScore * addedSips) / newSips
 
 The division is an integer division, so the average is **cut down and never rounded up**. A vessel of score 98 that receives a bottle of score 99 stays at 98, and a vessel of score 94 that receives a bottle of score 95 stays at 94. The vessel never reaches a score that its bottles did not reach, so a rounding can never promote a brew to the high precision mark by accident. The potency bonus follows the blended score: it is present when the blended score reaches the high precision threshold and absent otherwise.
 
-The alternative — rounding the average to the nearest whole number — was rejected because it can lift a vessel above every score it was poured from, and the star of a high precision brew would then depend on the order of the pours.
+The quality follows the same rule: the same quality keeps its tier, a different quality dilutes the vessel to the weak tier, and two artisan brews keep the artisan tier while their potency bonus follows the blended score.
 
+The alternative — rounding the average to the nearest whole number — was rejected because it can lift a vessel above every score it was poured from, and the star of a high precision brew would then depend on the order of the pours.
 
 ### Decision 4: `SipEngine` is a pure object without a server dependency
 
@@ -94,6 +96,7 @@ doseTicks(baseTicks: Int): Int
 pour(vesselSipsLeft: Int, addedSips: Int, capacity: Int): PourResult
 decant(vesselSipsLeft: Int, sipsPerBottle: Int): DecantResult
 blendScore(oldScore: Int, oldSips: Int, addedScore: Int, addedSips: Int): Int
+blendQuality(oldTier: QualityTier, addedTier: QualityTier): QualityTier
 ```
 
 The vessel arithmetic — how many sips a pour adds, how many a decant moves, what the new count is, and what the blended score is — is expressed as data transformations over plain numbers, so it is exercised by JUnit without a running server. The listeners and the factory only translate between those numbers and the Bukkit objects.
@@ -127,14 +130,23 @@ A refusal is a decision too, so a refused pour or decant cancels the interaction
 
 Two empty containers are not a refusal and not a transfer: an empty vessel and an empty glass bottle do nothing and say nothing. The Action Bar stays free for the refusals that carry information.
 
-### Decision 8: A vessel never scoops water
+### Decision 8: A vessel stores clean water
 
-A vessel is a container for a brew, and a glass bottle is a vanilla water scoop. Left to vanilla, a player who right-clicks a water source with a vessel ends up with a bottle of water and an empty vessel.
+A vessel is a container for liquids. Left to vanilla, a player who right-clicks a water source with an empty glass bottle ends up with a bottle of water. The plugin replaces this behavior to keep the vessel as a vessel: it takes a pip of water from a water source, a waterlogged block, or an idle water cauldron (the source and the waterlogged block are found with the trace `player.rayTraceBlocks(5.0, FluidCollisionMode.SOURCE_ONLY)`, the cauldron is the clicked block) and stores it as clean water, marked by `is_water: true` in the payload's `ext` object.
 
-The listener therefore looks along the sight of the player before it answers, with `player.rayTraceBlocks(5.0, FluidCollisionMode.SOURCE_ONLY)`, and cancels the interaction when the ray hits a water source or a waterlogged block. The trace runs for a vessel in **either** hand, because the off hand can scoop water too. `SOURCE_ONLY` is the mode that fits: a vessel is refused for water, but a flowing block is not a place to draw clean water from.
+A vessel that holds clean water is built as a brand-new `Material.POTION` of the vanilla water type, with no custom effect, named after the vessel and the clean water, and showing one pip per slot (one filled pip per sip of water, one empty pip per free slot). The maximum stack size is one. The trace decides where the water is: a water source or a waterlogged block; an idle cauldron (no session, water level >= 1) is the clicked block.
 
-The trace is the alternative to a material check on the clicked block, which would miss a click on the air in front of water and would answer a click that aimed somewhere else entirely.
+Scooping: right-clicking a water source or a waterlogged block with an empty vessel (or a water vessel that still has room) adds one pip of water and plays `ITEM_BOTTLE_FILL`. When the water comes from a cauldron, that cauldron loses one water level.
 
+Refilling: right-clicking an empty `Material.CAULDRON` or an idle water cauldron below level 3 with a vessel that holds water pours one water level into the cauldron, takes one pip out of the vessel, plays `ITEM_BOTTLE_EMPTY`, and leaves the empty vessel (`VesselRegistry.createEmptyVessel`) in the hand when the last pip leaves the vessel.
+
+Drinking: a water vessel extinguishes a burning player, grants no potion effect at all, loses one pip, and leaves the empty vessel when the last pip is drunk.
+
+Decanting: a water vessel decanted into a plain `GLASS_BOTTLE` yields a vanilla water bottle and the vessel keeps one pip less.
+
+The blanket water refusal was dropped because the vessel is a container for liquids, and vanilla would otherwise turn the glass bottle of an empty vessel into a bottle of water, which the plugin would then lose control of. Now the plugin takes the water over itself and never leaves the vessel to vanilla.
+
+A cauldron that carries a brewing session holds brew water, not clean water, so it is never scooped; the brewing station still refuses a vessel with `feedback.vessel-blocked`.
 
 ### Decision 9: The vessel recipes are shapeless and namespaced
 
@@ -148,7 +160,11 @@ The recipes are registered when the plugin is enabled and after every configurat
 
 A sneaking player is not answered at all and the interaction is not cancelled, so placing and rotating a frame keeps working. A frame that holds something without a valid payload is left alone, and so is a frame that holds a vessel without a brew, because an empty vessel has no recipe to name.
 
-The answer is given once per click. Paper reports a right click on an entity twice, once as `PlayerInteractEntityEvent` and once as `PlayerInteractAtEntityEvent`, so the listener ignores the at-entity variant, and it answers only the click of the main hand. The wisps are `Particle.Spell` particles that carry the color of the recipe as their data, because the spell particle is the vanilla particle that takes a color.
+The answer is given once per click. Paper reports a right click on an entity twice, once as `PlayerInteractEntityEvent` and once as `PlayerInteractAtEntityEvent`. The listener ignores the at-entity variant and cancels the interaction for both the main hand and the off hand. The feedback (wisps, cue, Action Bar hint) is emitted exactly once, only when the event is NOT a `PlayerInteractAtEntityEvent` and the hand is `EquipmentSlot.HAND`. The wisps are `Particle.Spell` particles that carry the color of the recipe as their data, because the spell particle is the vanilla particle that takes a color.
+
+Additionally, rotation of a frame that holds a brew is cancelled at `EventPriority.LOWEST` with `ignoreCancelled = true`, unless the player sneaks. This prevents a player from turning an aromatic brew to face the wall.
+
+The built-in fallback ensures the aroma hint is shown even when the server's messages file predates the key: `MessageConfig` always provides `aroma.hint` as a built-in default, server file wins, then packaged messages, then built-in.
 
 Scanning the world for frames was rejected outright: it would cost a task tick for a feature that only makes sense in the moment of a click.
 
@@ -191,7 +207,7 @@ A material-only ingredient list was rejected because it cannot express an upgrad
 - **The extension object holds numbers that arrive as doubles.** The payload is parsed into a map of untyped values, so `sips_left` arrives as `2.0`. Every read has to go through a numeric conversion, and a value that is not a number has to be treated as absent rather than crash the item. The reading helpers are therefore the single place where the portion state is interpreted.
 - **A vessel is a bottle, and a bottle is stackable by default.** The maximum stack size of one has to be set on the filled and on the empty vessel, otherwise two vessels of different sip states merge into one stack and one state disappears.
 - **The empty vessel still carries a payload.** The payload reader has to accept a payload without a brew, and the API has to report "no brew" for it rather than a half-filled view.
-- **The empty vessel is a glass bottle, which vanilla can scoop water with.** The water guard of the transfer listener is what keeps an empty vessel from turning into a bottle of water; it is a guard, not a block on the item, so it lives with the interaction that would cause the scoop.
+- **A water vessel is built as a potion, and vanilla would scoop water with a glass bottle.** The plugin takes the water over itself and never leaves the vessel to vanilla: the listener looks along the sight of the player with `player.rayTraceBlocks(5.0, FluidCollisionMode.SOURCE_ONLY)`, and the click is answered by the plugin before vanilla can fill the bottle. The click of the off hand is cancelled when it touches water, so vanilla never gets the chance there either.
 - **Two listeners look at the same interaction.** The brewing station listener and the vessel listener both handle `PlayerInteractEvent`. The priority and the cancel rule keep them apart, and the brewing station listener has to respect the cancelled flag.
 - **A drink that is not in a vessel can hold several sips.** The decant produces a standard bottle that holds the decanted sips, so the sip logic on a plain bottle is not the single-sip case only. The bottle is still a potion, so the same replacement rule applies.
 - **The payload version stays `1` while the meaning of `ext` grows.** A plugin that reads `ext` directly sees new keys. That is the price of the roadmap decision D4, and the keys are additive, so an older reader that ignores them keeps working.
@@ -199,6 +215,7 @@ A material-only ingredient list was rejected because it cannot express an upgrad
 - **A prerequisite can name a preset that does not exist.** The registry resolves the prerequisites in a second pass and drops a preset whose prerequisite is missing or cyclic, logging the reason in both cases, so a typo costs one vessel rather than the whole file.
 - **The prerequisite is registered as a snapshot of the empty vessel.** The item the recipe asks for is built when the recipe is registered, so a change to the look of a vessel is only picked up by the next configuration reload.
 - **The blended score is cut down, so a vessel drifts downward as it is filled.** A vessel that receives bottles of a slightly better score never rises above the score it already had. That is the price of never promoting a brew by a rounding, and it is the reason the rule is stated as a floor rather than as an average.
+- **A different quality dilutes a vessel to the weak tier.** When a brew of a different quality is poured into a vessel, the vessel becomes `QualityTier.WEAK` and loses its potency bonus. Two artisan brews keep the artisan tier, and their potency bonus follows the blended score.
 
 ## Migration Plan
 
@@ -208,6 +225,7 @@ None of the stored data is rewritten. The payload schema version stays `1`, and 
 - A bottle whose `vessel_id` names a vessel that is not loaded is read as one sip out of one in a standard bottle, and the item stays usable.
 - `active-sessions.json` is untouched and its schema version stays `1`.
 - The new `vessels.yml` is written on first enable; a server that already has a data folder gets the file next to `recipes.yml` and `messages.yml`.
+- The new `is_water` flag in `ext` is absent for v0.8.0 bottles and bottles that hold brews, and those are read as not-water vessels.
 
 Rolling back to v0.8.0 leaves vessels in the world as potions that the old plugin does not recognize. Their payload still parses, because the version is unchanged, and the old plugin treats them as ordinary bottles.
 
