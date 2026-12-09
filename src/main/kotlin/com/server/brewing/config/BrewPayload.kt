@@ -36,7 +36,7 @@ data class BrewPayload(
         /** Extension entry that counts the sips still present. */
         const val EXT_SIPS_LEFT = "sips_left"
 
-        /** Extension entry that counts the sips the drink was divided into. */
+        /** Extension entry that counts the pip slots the drink shows. */
         const val EXT_SIPS_TOTAL = "sips_total"
 
         /** Extension entry that holds the undivided effect time of the drink. */
@@ -100,7 +100,7 @@ data class BrewPayload(
     fun sipsLeft(): Int? = extensionNumber(EXT_SIPS_LEFT)?.toInt()
 
     /**
-     * The number of sips the drink was divided into, or null.
+     * The number of pip slots the drink shows, or null.
      */
     fun sipsTotal(): Int? = extensionNumber(EXT_SIPS_TOTAL)?.toInt()
 

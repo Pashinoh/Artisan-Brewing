@@ -8,8 +8,8 @@ package com.server.brewing.config
  * the bottle it came from, so a vessel never cuts the power of a brew. The
  * number of pip slots is the capacity of the vessel, and it never grows.
  *
- * The state is stored in the extension object of the payload, so a drink that
- * was never divided carries no portion entries at all.
+ * The state is stored in the extension object of the payload, so every drink
+ * knows how many doses it holds and how many pip slots it shows.
  *
  * @param vesselId         id of the vessel that holds the drink, or null
  * @param sipsLeft         doses that are still present

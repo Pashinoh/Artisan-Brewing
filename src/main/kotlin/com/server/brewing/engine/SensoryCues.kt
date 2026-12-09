@@ -154,7 +154,7 @@ object SensoryCues {
      * taken.
      *
      * @param sipsLeft  sips still present
-     * @param sipsTotal sips the drink was divided into
+     * @param sipsTotal pip slots the drink shows
      */
     @JvmStatic
     fun pips(sipsLeft: Int, sipsTotal: Int): String {

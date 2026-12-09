@@ -81,7 +81,7 @@ class BeverageFactory(messages: MessageConfig) {
      * Builds the item of a drink that carries a portion state.
      *
      * The item is a potion that holds the payload of the brew, the portion
-     * state of the drink, and the per-sip duration of every effect.
+     * state of the drink, and the undivided dose of every effect.
      *
      * @param payload payload of the brew the item carries
      * @param tier    tier shown on the item
