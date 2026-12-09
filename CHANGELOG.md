@@ -8,8 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-The stabilization of the v0.8.5 beta: the aroma crash is gone, an empty vessel is empty, and a
-vessel can be crafted from another vessel.
+The stabilization of the v0.8.5 beta: the aroma crash is gone, a vessel is a container that never
+scoops water, and the two hands make exactly one decision per click.
 
 ### Fixed
 
@@ -17,12 +17,34 @@ vessel can be crafted from another vessel.
   data type and the inspection no longer breaks the interaction.
 - One click on a frame answers once: the at-entity variant of the interaction and the click of the
   off hand are ignored, and a frame that holds a vessel without a brew is left alone.
-- An empty vessel is a potion without any effect, so it never grants the nausea of a burnt brew.
 - Drinking an empty vessel is refused: the consume event is cancelled, the glass taps dull, and the
   Action Bar says that the vessel is empty.
 - Pouring and decanting work with either hand holding the vessel, a bottle that was already partly
   drunk is refused, and a stack of glass bottles loses exactly one bottle to a decant instead of the
   whole stack.
+- A vessel never scoops water any more: the listener looks along the sight of the player with
+  `FluidCollisionMode.SOURCE_ONLY` and cancels the click when a vessel in either hand looks at a
+  water source or a waterlogged block.
+- A refused pour or decant cancels the click, so the bottle that was refused is never drunk by the
+  same click.
+- One click moves liquid once: the off hand never pours and then decants what it just poured.
+- The score of a vessel that receives another bottle is the weighted average of the two scores, cut
+  down to the next lower whole number, so a rounding can never promote a brew to the high precision
+  mark by accident. The potency bonus follows the blended score.
+- Two empty containers do nothing and say nothing.
+
+### Changed
+
+- A sip is one full dose: the effect time of a drink is stored as an undivided duration and is never
+  divided or cut down, so no pour or decant ever weakens a brew.
+- The pip count of a vessel is the capacity of its preset, so it never grows past the preset and
+  never shrinks when a sip is taken.
+- An empty vessel is a plain glass bottle with no effect, and a filled vessel is built from scratch,
+  so a rebuilt vessel never carries an effect of the brew it replaces.
+- The shipped presets are the carafe (at most 3 sips, 1 sip per poured bottle) and the traveler's
+  flask (at most 6 sips, 1 sip per poured bottle).
+- The brewing station refuses a vessel with an Action Bar hint that tells the player to bottle the
+  brew first.
 
 ### Added
 

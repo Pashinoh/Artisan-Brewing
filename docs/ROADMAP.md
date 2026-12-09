@@ -42,20 +42,19 @@ thermal-extraction station.
 
 A bottle becomes a portion, a portion can be smelled, and the vessel decides the portion.
 
-- **Multi-Sip.** `sips_left` and `sips_total` in the payload `ext`. Durations are scaled
-  proportionally inside a fixed total of effect-seconds, so a four-sip bottle is four weaker sips and
-  never more power than one full bottle. The lore shows pips (`◉` for remaining, `○` for consumed),
-  never seconds.
+- **Multi-Sip.** `sips_left` and `sips_total` in the payload `ext`. A sip is one full dose, so the effect time of a drink is never divided and never cut down. The lore shows pips (`◉` for remaining, `○` for consumed), never seconds, and the number of pips of a vessel is the capacity of its preset.
 - **Aroma Inspection.** Right-clicking an `ITEM_FRAME` or `GLOW_ITEM_FRAME` that holds a brewed drink
   releases two colored wisps, plays a quiet inhale, and shows a hint on the Action Bar for 1.5 seconds
   (recipe name, tier, heat source). Sneak-clicking places or rotates the frame without destroying it,
   one click answers once, and a frame that holds an empty vessel is left alone.
-- **Vessels.** The shipped `vessels.yml` defines two presets: `carafe` (at most 4 sips, 2 sips per
-  poured bottle) and `travelers_flask` (at most 6 sips, 2 sips per poured bottle). Each has a crafting
+- **Vessels.** The shipped `vessels.yml` defines two presets: `carafe` (at most 3 sips, 1 sip per
+  poured bottle) and `travelers_flask` (at most 6 sips, 1 sip per poured bottle). Each has a crafting
   recipe under `artisanbrewing:vessel_<id>`, and an ingredient may be `vessel:<id>`, so the traveler's
   flask is crafted from the empty carafe. Pouring and decanting are two-handed and work with either
-  hand holding the vessel. Different brews cannot mix in one vessel, a partly drunk bottle is refused,
-  and an empty vessel grants no effect and cannot be drunk.
+  hand holding the vessel. Different brews cannot mix in one vessel, the score of a vessel is the
+  weighted average of its bottles cut down to the next lower whole number, a partly drunk bottle is
+  refused, a refused transfer cancels the click, one click moves liquid once, a vessel never scoops
+  water, and an empty vessel grants no effect and cannot be drunk.
 
 ## v0.9.0 — *Terroir & Mortar* `[Planned]`
 
@@ -112,7 +111,7 @@ Looks and taste.
 | :--- | :--- | :--- |
 | D1 | `owner_uuid` is separate from the harvester | Starting a batch and taking a bottle are different acts; naming and aging belong to the owner |
 | D2 | The modifier pipeline is ordered, capped, and sampled once at recipe lock | A batch must not change its own rules halfway through, and no modifier may run away |
-| D3 | Multi-sip splits a fixed total of effect-seconds | Four sips are four weaker sips, never more power than one bottle |
+| D3 | A sip carries the full undivided dose of its bottle | A vessel holds several doses of one brew, and no pour or decant ever cuts the power of a brew |
 | D4 | Every new payload field is registered in `ext` | The schema version stays `v: 1` and old items keep parsing |
 | D5 | Extraction uses `System.nanoTime()`, aging uses wall-clock | A brew must survive a restart; a cask must age while the server is down |
 | D6 | Prepared ingredients match through one `IngredientMatcher` | Grinding and drying must not touch the session rules, and other plugins need the same door |

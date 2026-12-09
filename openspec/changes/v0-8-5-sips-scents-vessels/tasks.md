@@ -6,15 +6,15 @@
 - [x] 1.2 Add the portion state to the extension entries that `BeverageFactory` writes, keeping the schema version at `1` and leaving the existing `batch_index` and `potency_bonus` entries untouched — verify: `BrewPayloadGoldenFixtureTest` still parses the v0.8.0 fixture and a new assertion covers the written portion entries
 - [x] 1.3 Make the payload reader fall back to one sip out of one for a payload without `sips_left` and `sips_total`, and for a payload whose `vessel_id` names a vessel that is not loaded, without throwing — verify: a new test covers the legacy payload and the unknown vessel payload
 
-## 2. SipEngine: the division rules
+## 2. SipEngine: the dose rules
 
-- [x] 2.1 Add `engine/SipEngine.kt` as a pure object with `perSipTicks(baseTicks, sipsTotal)` that rounds the share down, lifts a share below 20 ticks to 20 ticks when the undivided duration is at least 20 ticks, keeps a share of at least one tick otherwise, and never returns more than the undivided duration — verify: `SipEngineTest` covers the proportional split, the floor, the sub-second case, and the single-sip case
+- [x] 2.1 Add `engine/SipEngine.kt` as a pure object with `doseTicks(baseTicks)` that returns the undivided duration of a dose, so that a sip is one full dose and is never cut down — verify: `SipEngineTest` asserts that a dose keeps the whole duration and that the duration never changes while the liquid is divided
 - [x] 2.2 Add the vessel arithmetic to `SipEngine` as transformations over the base duration, the total, and the left count: the sips a pour adds, the sips a decant moves, and the new base, total, and left of each side — verify: `SipEngineTest` covers a pour into an empty vessel, a pour into a partly filled vessel, a decant that leaves sips behind, and a decant that empties the vessel, and asserts that the base duration of the liquid never changes while it is divided
 
-## 3. The drink item: divided durations and pips
+## 3. The drink item: the full dose and the pips
 
-- [x] 3.1 Change `engine/BeverageFactory.kt` so the duration of every effect on the item is the per-sip duration from `SipEngine`, with the flags `ambient = false`, `particles = true`, and `icon = true` kept — verify: `BeverageFactoryTest` asserts the durations of a divided drink and the visibility flags
-- [x] 3.2 Add the pip line to the lore of a drink that was divided, one pip per sip with a filled pip for a sip that is present, and leave the lore of a drink that was never divided unchanged — verify: `BeverageFactoryTest` asserts the pip line for a divided drink, asserts that an undivided drink keeps the lines it had before, and asserts that no lore line shows a duration
+- [x] 3.1 Change `engine/BeverageFactory.kt` so the duration of every effect on the item is the full undivided dose from `SipEngine`, with the flags `ambient = false`, `particles = true`, and `icon = true` kept — verify: `BeverageFactoryTest` asserts the duration of a divided drink and the visibility flags
+- [x] 3.2 Add the pip line to the lore of every brewed drink, one pip per slot with a filled pip for a dose that is present and an empty pip for a free slot, and never a duration in seconds — verify: `BeverageFactoryTest` asserts the pip line for a divided drink, asserts that a plain bottle shows one filled pip, and asserts that no lore line shows a duration
 - [x] 3.3 Add the pip characters and the number of pips to `engine/SensoryCues.kt` so the lore and the API read them from one place — verify: `SensoryCues` exposes the filled and the empty pip and the test asserts them
 
 ## 4. The drink item: the sip consumption
@@ -25,7 +25,7 @@
 
 ## 5. Vessels: the configuration and the recipes
 
-- [x] 5.1 Add `src/main/resources/vessels.yml` with the `carafe` preset (at most four sips, two sips per poured bottle) and the `travelers_flask` preset (at most six sips, two sips per poured bottle), each with its crafting materials and its optional `item_model` and `custom_model_data` — verify: `ShippedVesselPresetsTest` asserts the two presets and their numbers
+- [x] 5.1 Add `src/main/resources/vessels.yml` with the `carafe` preset (at most three sips, one sip per poured bottle) and the `travelers_flask` preset (at most six sips, one sip per poured bottle), each with its crafting materials and its optional `item_model` and `custom_model_data` — verify: `ShippedVesselPresetsTest` asserts the two presets and their numbers
 - [x] 5.2 Add `config/VesselRegistry.kt` and `config/VesselPreset.kt` that load the presets from the `vessels` section of `vessels.yml` and skip a preset with an empty id, a non-positive sip limit, a non-positive sips per bottle, or a sips per bottle above the limit, reporting every error — verify: `VesselRegistryTest` asserts the valid presets load, the invalid ones are skipped with an error, and the valid ones still load beside an invalid one
 - [x] 5.3 Write `vessels.yml` into the data folder on first enable and read it on every configuration reload — verify: the file exists in the data folder after an enable and a reload picks up a changed file
 - [x] 5.4 Register one shapeless crafting recipe per loaded preset under the key `artisanbrewing:vessel_<id>`, remove the recipes of presets that are no longer loaded on a reload, and remove every recipe on disable — verify: the recipe exists after an enable, the recipe of a removed preset is gone after a reload, and no recipe is left after a disable
@@ -77,3 +77,14 @@
 - [x] 11.8 Ship the carafe from glass, brick, and honeycomb, and the traveler's flask from the empty carafe, leather, a copper ingot, and an amethyst shard — verify: the test asserts the ingredients of the shipped presets
 - [x] 11.9 Write `CONTRIBUTING.md`, simplify `README.md`, and sync `docs/DESIGN.md`, `docs/ROADMAP.md`, and the changelog — verify: the documents name the prerequisites, the empty vessel, the symmetric transfer, and the four gates
 - [x] 11.10 Run the four gates on the branch — verify: `.\gradlew.bat clean build --no-daemon` reports `BUILD SUCCESSFUL`, the jar audit reports `OVERALL: PASS`, the smoke test reports 26.1.2, 26.2, and 26.3 all `PASS`, and `openspec validate --all --strict` reports 0 failed
+
+## 12. Stabilization of the released beta: the second round
+
+- [x] 12.1 Keep a vessel away from the water: look along the sight of the player with `player.rayTraceBlocks(5.0, FluidCollisionMode.SOURCE_ONLY)` whenever a vessel is held in either hand, and cancel the interaction when the ray hits a water source or a waterlogged block — verify: the listener test asserts the cancellation for a water source, for a waterlogged block, and for a vessel in the off hand
+- [x] 12.2 Cut the blended score down instead of rounding it up, so a vessel never reaches a score that its bottles did not reach, and recompute the potency bonus from the blended score — verify: `SipEngineTest` asserts that 98 and 99 blend to 98, that 94 and 95 blend to 94, and that 99 and 99 blend to 99
+- [x] 12.3 Cancel the interaction on every refused pour and decant, so a refused bottle is never drunk by the same click — verify: the listener test asserts the cancellation of a refused pour and of a refused decant
+- [x] 12.4 Move liquid only on the main hand, so one click never pours and then decants what it just poured — verify: the listener test asserts that an off hand event moves nothing
+- [x] 12.5 Do nothing and say nothing when both hands hold empty containers — verify: the listener test asserts that neither item changes and that no refusal is shown
+- [x] 12.6 Tell the player at the brewing station to bottle the brew first before pouring it into a vessel — verify: the listener test asserts the wording of the Action Bar refusal
+- [x] 12.7 Sync the change folder, `docs/DESIGN.md`, `docs/ROADMAP.md`, `CHANGELOG.md`, and `README.md` with the floor averaging and the source-only water protection — verify: the documents name both rules and carry no stale statement about divided sips or the old sip counts
+- [x] 12.8 Run the four gates on the settled state — verify: `.\gradlew.bat clean build --no-daemon` reports `BUILD SUCCESSFUL`, the jar audit reports `OVERALL: PASS`, the smoke test reports 26.1.2, 26.2, and 26.3 all `PASS`, and `openspec validate --all --strict` reports 0 failed

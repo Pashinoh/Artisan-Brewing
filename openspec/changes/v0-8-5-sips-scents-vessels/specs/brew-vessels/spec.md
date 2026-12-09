@@ -33,15 +33,15 @@ The system SHALL skip a preset whose id is empty, whose sip limit is not positiv
 - **THEN** the server keeps running, the valid presets load, and the error is logged to the console
 
 ### Requirement: The shipped vessel presets exist
-The system SHALL ship a `carafe` preset that holds at most four sips and takes two sips from one poured bottle, and a `travelers_flask` preset that holds at most six sips and takes two sips from one poured bottle, so that both a small and a large vessel are available out of the box.
+The system SHALL ship a `carafe` preset that holds at most three sips and takes one sip from one poured bottle, and a `travelers_flask` preset that holds at most six sips and takes one sip from one poured bottle, so that both a small and a large vessel are available out of the box.
 
 #### Scenario: The carafe is shipped
 - **WHEN** the shipped `vessels.yml` presets are inspected
-- **THEN** the `carafe` preset holds at most four sips and takes two sips from one poured bottle
+- **THEN** the `carafe` preset holds at most three sips and takes one sip from one poured bottle
 
 #### Scenario: The traveler's flask is shipped
 - **WHEN** the shipped `vessels.yml` presets are inspected
-- **THEN** the `travelers_flask` preset holds at most six sips and takes two sips from one poured bottle
+- **THEN** the `travelers_flask` preset holds at most six sips and takes one sip from one poured bottle
 
 #### Scenario: The shipped presets craft from materials
 - **WHEN** the crafting ingredients of the shipped presets are inspected
@@ -100,31 +100,46 @@ The system SHALL set the maximum stack size of every filled and every empty cust
 - **WHEN** a player holds two empty vessels of the same preset
 - **THEN** the two vessels occupy separate slots
 
-### Requirement: An empty vessel carries no effect
-The system SHALL build an empty vessel as a potion that carries no effect at all, so that an empty vessel never grants the nausea of a burnt brew.
+### Requirement: The empty vessel is a glass bottle
+The system SHALL build an empty vessel as a `Material.GLASS_BOTTLE` whose payload names the vessel, holds no brew, and records no sips left, and SHALL show the capacity of the preset and one empty pip per slot in its lore, so that an empty vessel never grants the nausea of a burnt brew.
 
-#### Scenario: An empty vessel is free of effects
+#### Scenario: An empty vessel is a glass bottle
 - **WHEN** the empty vessel of a preset is inspected
-- **THEN** it is a potion whose effect list is empty
+- **THEN** it is a glass bottle whose payload names the vessel and records no sips left
+
+#### Scenario: An empty vessel shows its capacity
+- **WHEN** the empty vessel of a preset is inspected
+- **THEN** its lore shows the capacity of the preset and one empty pip per slot
 
 #### Scenario: An empty vessel grants no nausea
 - **WHEN** a player holds an empty vessel
 - **THEN** the vessel grants no potion effect of any kind
+
+### Requirement: A filled vessel is a fresh potion
+The system SHALL build a filled vessel as a brand-new `Material.POTION` that carries the effects of the recipe of its brew and nothing else, so that a rebuilt vessel never carries an effect of the brew it replaces.
+
+#### Scenario: A filled vessel carries only its own effects
+- **WHEN** a vessel is filled with a brew
+- **THEN** its potion metadata carries the effects of that recipe and no effect of another recipe
+
+#### Scenario: A rebuilt vessel carries no old effect
+- **WHEN** a vessel that held another brew is emptied and filled again
+- **THEN** the new item carries only the effects of the new brew
 
 ### Requirement: A bottle is poured into a vessel
 The system SHALL pour a brewed bottle into a custom vessel when the player holds the vessel in one hand and the brewed bottle in the other hand, adding the number of sips the vessel takes from one bottle to the vessel without exceeding its sip limit, and the bottle SHALL be replaced by an empty glass bottle.
 
 #### Scenario: A bottle is poured into an empty vessel
 - **WHEN** a player right-clicks with an empty carafe in the main hand and a brewed bottle in the off hand
-- **THEN** the carafe holds two sips of that brew and the off hand holds an empty glass bottle
+- **THEN** the carafe holds one sip of that brew and the off hand holds an empty glass bottle
 
 #### Scenario: The vessel may be in the off hand
 - **WHEN** a player right-clicks with a brewed bottle in the main hand and an empty carafe in the off hand
-- **THEN** the carafe holds two sips of that brew and the main hand holds an empty glass bottle
+- **THEN** the carafe holds one sip of that brew and the main hand holds an empty glass bottle
 
 #### Scenario: A vessel is filled to its limit
 - **WHEN** a player pours a second bottle into the carafe that already holds two sips
-- **THEN** the carafe holds four sips and the second bottle is still poured
+- **THEN** the carafe holds three sips and the second bottle is still poured
 
 #### Scenario: A pour that would overflow the vessel is refused
 - **WHEN** a player pours a bottle into a vessel that cannot take the whole contribution
@@ -141,16 +156,31 @@ The system SHALL refuse a pour when the brewed bottle and the vessel hold a diff
 - **WHEN** a player pours a bottle of another quality into a filled vessel
 - **THEN** the vessel keeps its sips, the bottle stays in its hand, and the refusal is shown in the Action Bar
 
+### Requirement: The score of a vessel is the weighted average of its bottles
+The system SHALL blend the score of a vessel that receives another bottle of the same brew as the weighted average of the score of the vessel and the score of the bottle, weighted by their sips and cut down to the next lower whole number, and SHALL recompute the potency bonus of the vessel from that blended score and the high precision threshold.
+
+#### Scenario: The blended score is cut down
+- **WHEN** a vessel of score 98 receives a bottle of score 99
+- **THEN** the score of the vessel becomes 98
+
+#### Scenario: Equal scores stay equal
+- **WHEN** a vessel of score 99 receives a bottle of score 99
+- **THEN** the score of the vessel stays 99
+
+#### Scenario: The potency bonus follows the blended score
+- **WHEN** the blended score of a vessel falls below the high precision threshold
+- **THEN** the vessel carries no potency bonus
+
 ### Requirement: A vessel is decanted into a bottle
 The system SHALL decant sips from a filled custom vessel into a plain glass bottle when the player holds the filled vessel in one hand and an empty glass bottle in the other hand, moving up to the number of sips the vessel takes from one bottle into that bottle, and the vessel SHALL keep the sips that were not moved.
 
 #### Scenario: A vessel is decanted
-- **WHEN** a player right-clicks with a carafe of four sips in the main hand and an empty glass bottle in the off hand
-- **THEN** the glass bottle holds two sips of that brew and the carafe keeps two sips
+- **WHEN** a player right-clicks with a carafe of three sips in the main hand and an empty glass bottle in the off hand
+- **THEN** the glass bottle holds one sip of that brew and the carafe keeps two sips
 
 #### Scenario: The vessel may be in the off hand
-- **WHEN** a player right-clicks with an empty glass bottle in the main hand and a carafe of four sips in the off hand
-- **THEN** the glass bottle holds two sips of that brew and the carafe keeps two sips
+- **WHEN** a player right-clicks with an empty glass bottle in the main hand and a carafe of three sips in the off hand
+- **THEN** the glass bottle holds one sip of that brew and the carafe keeps two sips
 
 #### Scenario: The last sips are decanted
 - **WHEN** a player decants a vessel that holds fewer sips than the vessel takes from one bottle
@@ -164,12 +194,62 @@ The system SHALL decant sips from a filled custom vessel into a plain glass bott
 - **WHEN** a player decants into a stack of glass bottles
 - **THEN** the stack keeps its size minus one bottle and the decanted bottle is the one that was added
 
+### Requirement: Only a plain bottle takes a decant
+The system SHALL decant only into a `Material.GLASS_BOTTLE` that is not a custom vessel, so that a vessel is never used as the bottle of another vessel.
+
+#### Scenario: A vessel never takes a decant
+- **WHEN** a player uses two custom vessels together
+- **THEN** neither vessel changes and no sips move
+
 ### Requirement: A partly drunk bottle is refused
 The system SHALL refuse a pour or a decant when the bottle that takes part in it holds fewer sips than its total, so that a bottle that was already divided is never poured as a whole.
 
 #### Scenario: A partly drunk bottle is refused
 - **WHEN** a player offers a bottle that holds fewer sips than its total
 - **THEN** neither item changes and the refusal is shown in the Action Bar
+
+### Requirement: A refused transfer cancels the click
+The system SHALL cancel the interaction of every refused transfer, so that a bottle that was refused is never drunk by the same click.
+
+#### Scenario: A refused pour cancels the click
+- **WHEN** a pour is refused because the vessel is full
+- **THEN** the interaction is cancelled and the held bottle is not drunk
+
+#### Scenario: A refused decant cancels the click
+- **WHEN** a transfer is refused because the bottle is partly drunk
+- **THEN** the interaction is cancelled and the held bottle is not drunk
+
+### Requirement: One click moves liquid once
+The system SHALL move liquid only on the interaction of the main hand, so that the click that the server also reports for the off hand never pours or decants a second time.
+
+#### Scenario: The off hand never moves liquid
+- **WHEN** the server reports the click of a vessel and a bottle for the off hand
+- **THEN** no sips move and both items keep their state
+
+### Requirement: Two empty containers do nothing
+The system SHALL do nothing and say nothing when both hands hold empty containers, so that an empty vessel and an empty glass bottle never make a word or a sound.
+
+#### Scenario: An empty vessel and an empty bottle stay silent
+- **WHEN** a player right-clicks with an empty vessel and an empty glass bottle
+- **THEN** neither item changes and no refusal is shown
+
+### Requirement: A vessel never scoops water
+The system SHALL cancel the interaction when a player holds a vessel in either hand and looks at water within five blocks, tracing the blocks with `FluidCollisionMode.SOURCE_ONLY`, so that a vessel never becomes a bottle of water.
+
+#### Scenario: A vessel aimed at water is refused
+- **WHEN** a player holds a vessel and looks at a water source or a waterlogged block
+- **THEN** the interaction is cancelled and the vessel keeps its contents
+
+#### Scenario: The off hand is guarded as well
+- **WHEN** a player holds a vessel in the off hand and looks at water
+- **THEN** the interaction is cancelled
+
+### Requirement: A vessel is refused at the brewing station
+The system SHALL refuse a vessel at a brewing station and SHALL tell the player in the Action Bar to bottle the brew first before pouring it into a vessel.
+
+#### Scenario: A vessel at a cauldron is refused
+- **WHEN** a player right-clicks a brewing station with a vessel
+- **THEN** the station refuses the vessel and the Action Bar tells the player to bottle the brew first
 
 ### Requirement: The brewing station ratio is unchanged
 The system SHALL keep the ratio of the brewing station at one bottle per cauldron water level, so that a vessel never changes how many bottles a cauldron yields.

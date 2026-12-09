@@ -19,15 +19,17 @@ thermal-extraction brewing station. No client mod, no resource pack, no NMS.
 2. Feed ingredients into the cauldron; the recipe locks when the list matches exactly one recipe.
 3. Read the brew by watching the colour, the particles, and the Action Bar state (`Brewing •
    Simmering`, `Brewing • Ready to bottle`, `Ruined • Spoiled`, `Ruined • Burnt`).
-4. Pull a bottle with a `GLASS_BOTTLE`. Divide the drink into sips; the lore shows pips (`◉` for
+4. Pull a bottle with a `GLASS_BOTTLE`. Every sip is a full dose; the lore shows pips (`◉` for
    remaining, `○` for consumed). Pour a bottle into the vessel in your other hand, or decant sips
    back into a glass bottle.
 
 ## Vessels and Aroma
 
-- The **carafe** (glass, brick, honeycomb) holds four sips, the **traveler's flask** (empty carafe,
+- The **carafe** (glass, brick, honeycomb) holds three sips, the **traveler's flask** (empty carafe,
   leather, copper ingot, amethyst shard) holds six. Craft them in the grid; the flask needs the
   *empty* carafe, a filled one does not work.
+- A vessel is a container for a brew, not a scoop: it never fills itself with water, and one click
+  moves liquid once.
 - Right-click an item frame that holds a brewed drink to smell it: two wisps in the tint of the
   recipe, a quiet inhale, and a hint on the Action Bar. A sneaking player keeps the vanilla frame
   behavior.
