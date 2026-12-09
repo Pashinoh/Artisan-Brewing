@@ -4,6 +4,7 @@ import com.server.brewing.PluginTestBase
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Material
 import org.bukkit.Particle
+import org.bukkit.block.BlockFace
 import org.bukkit.entity.ItemFrame
 import org.bukkit.event.player.PlayerInteractAtEntityEvent
 import org.bukkit.event.player.PlayerInteractEntityEvent
@@ -22,6 +23,7 @@ class AromaInspectListenerTest : PluginTestBase() {
             world.getBlockAt(0, 64, 0).location,
             ItemFrameMock::class.java
         )
+        frame.setFacingDirection(BlockFace.NORTH)
         frame.setItem(item)
         return frame
     }
@@ -62,6 +64,19 @@ class AromaInspectListenerTest : PluginTestBase() {
         val spell = data as Particle.Spell
         assertEquals(requireNotNull(plugin.recipes().byId("honey_sweet_tea")).color, spell.color)
         assertEquals(1.0f, spell.power)
+    }
+
+    @Test
+    fun theWispFloatsInFrontOfTheFrame() {
+        val frame = frameWith(bottle())
+
+        smell(frame)
+
+        val wisp = world.spawnedParticles.first()
+        val expected = frame.location.add(BlockFace.NORTH.direction.multiply(0.15))
+        assertEquals(expected.x, wisp.x(), 0.0001)
+        assertEquals(expected.y, wisp.y(), 0.0001)
+        assertEquals(expected.z, wisp.z(), 0.0001)
     }
 
     @Test

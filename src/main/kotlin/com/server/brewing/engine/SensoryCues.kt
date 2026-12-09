@@ -139,7 +139,7 @@ object SensoryCues {
     /** Wisps that answer the smell of a brew. */
     const val AROMA_WISP_COUNT = 2
 
-    /** Offset of one aroma wisp around the frame. */
+    /** Distance in front of the frame the aroma wisps float at. */
     const val AROMA_OFFSET = 0.15
 
     /** Volume of the quiet inhale that answers the smell of a brew. */
