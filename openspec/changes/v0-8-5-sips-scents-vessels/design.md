@@ -189,7 +189,7 @@ A material-only ingredient list was rejected because it cannot express an upgrad
 ## Risks / Trade-offs
 
 - **The extension object holds numbers that arrive as doubles.** The payload is parsed into a map of untyped values, so `sips_left` arrives as `2.0`. Every read has to go through a numeric conversion, and a value that is not a number has to be treated as absent rather than crash the item. The reading helpers are therefore the single place where the portion state is interpreted.
-- **A vessel is a potion, and a potion is stackable by default.** The maximum stack size of one has to be set on the filled and on the empty vessel, otherwise two vessels of different sip states merge into one stack and one state disappears.
+- **A vessel is a bottle, and a bottle is stackable by default.** The maximum stack size of one has to be set on the filled and on the empty vessel, otherwise two vessels of different sip states merge into one stack and one state disappears.
 - **The empty vessel still carries a payload.** The payload reader has to accept a payload without a brew, and the API has to report "no brew" for it rather than a half-filled view.
 - **The empty vessel is a glass bottle, which vanilla can scoop water with.** The water guard of the transfer listener is what keeps an empty vessel from turning into a bottle of water; it is a guard, not a block on the item, so it lives with the interaction that would cause the scoop.
 - **Two listeners look at the same interaction.** The brewing station listener and the vessel listener both handle `PlayerInteractEvent`. The priority and the cancel rule keep them apart, and the brewing station listener has to respect the cancelled flag.
