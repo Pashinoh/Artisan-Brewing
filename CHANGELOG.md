@@ -6,6 +6,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The normative behavioral contract lives in
 [`openspec/specs/`](openspec/specs/); planned work lives in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
+## [Unreleased]
+
+The stabilization of the v0.8.5 beta: the aroma crash is gone, an empty vessel is empty, and a
+vessel can be crafted from another vessel.
+
+### Fixed
+
+- The aroma wisps carry the spell data of the recipe, so the particle no longer fails with an invalid
+  data type and the inspection no longer breaks the interaction.
+- One click on a frame answers once: the at-entity variant of the interaction and the click of the
+  off hand are ignored, and a frame that holds a vessel without a brew is left alone.
+- An empty vessel is a potion without any effect, so it never grants the nausea of a burnt brew.
+- Drinking an empty vessel is refused: the consume event is cancelled, the glass taps dull, and the
+  Action Bar says that the vessel is empty.
+- Pouring and decanting work with either hand holding the vessel, a bottle that was already partly
+  drunk is refused, and a stack of glass bottles loses exactly one bottle to a decant instead of the
+  whole stack.
+
+### Added
+
+- A vessel preset may name a prerequisite vessel with `vessel:<id>`, which asks for the empty vessel
+  of another preset. The traveler's flask is now crafted from the empty carafe, leather, a copper
+  ingot, and an amethyst shard; the carafe from glass, brick, and honeycomb. A missing or cyclic
+  prerequisite is reported in the log and the preset is skipped.
+- `CONTRIBUTING.md` documents the design principles, the spec-driven workflow, the branching rules,
+  the code-quality rules, and the four gates. `README.md` was reduced to the pitch, the player guide,
+  the quick start, the runtime files, and the administrator commands.
+
 ## [0.8.5-beta.1] - 2026-12-09 — *Sips, Scents & Vessels*
 
 A bottle becomes a portion, a portion can be smelled, and the vessel decides the portion.

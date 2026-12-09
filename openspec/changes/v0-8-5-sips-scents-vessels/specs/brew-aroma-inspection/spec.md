@@ -21,6 +21,21 @@ The system SHALL answer a right click on an `ITEM_FRAME` or a `GLOW_ITEM_FRAME` 
 - **WHEN** a player right-clicks an item frame that holds an item without a valid brewing payload
 - **THEN** the interaction is not cancelled and no wisp and no cue play
 
+#### Scenario: The wisp carries the color of the recipe
+- **WHEN** a framed brew is smelled
+- **THEN** the released wisps carry the color of the recipe as their particle data
+
+### Requirement: One click answers once
+The system SHALL answer a single right click on a frame exactly once, so that a click that the server reports both as an entity interaction and as an at-entity interaction does not release the wisps twice, and SHALL answer the click of the main hand only.
+
+#### Scenario: One click smells once
+- **WHEN** a player right-clicks a frame that holds a brewed bottle
+- **THEN** the wisps and the inhale cue play once and not twice
+
+#### Scenario: The off hand is not answered
+- **WHEN** a player right-clicks a frame with the off hand
+- **THEN** no wisp and no cue play
+
 ### Requirement: The aroma hint is qualitative
 The system SHALL show an aroma hint in the Action Bar for 1.5 seconds when a framed brew is smelled, naming the display name of the recipe, the qualitative tier cue of that brew, and the heat source it was brewed with, and the hint SHALL carry no score, no duration, and no number of seconds.
 
@@ -49,3 +64,11 @@ The system SHALL answer the aroma inspection only from the interaction event of 
 #### Scenario: No scan runs
 - **WHEN** the plugin is enabled and no player interacts with a frame
 - **THEN** no frame and no brewed item is inspected
+
+### Requirement: A frame with an empty vessel is untouched
+The system SHALL leave a frame that holds a vessel without a brew alone, so that an empty vessel has no aroma to name.
+
+#### Scenario: A frame with an empty vessel is untouched
+- **WHEN** a player right-clicks an item frame that holds an empty vessel
+- **THEN** the interaction is not cancelled and no wisp and no cue play
+

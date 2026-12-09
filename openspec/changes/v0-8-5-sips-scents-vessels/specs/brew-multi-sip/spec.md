@@ -69,3 +69,19 @@ The system SHALL replace the consumed drink item when a player drinks one sip, s
 #### Scenario: A standard drink leaves a plain glass bottle
 - **WHEN** a player drinks a standard drink that holds exactly one sip
 - **THEN** the drink is consumed and a plain glass bottle is left behind
+
+### Requirement: A vessel without a brew cannot be drunk
+The system SHALL cancel the consumption of a vessel that holds no brew, whether it is empty or carries only a vessel id, so that such a vessel grants no effect and is never spent, SHALL play a dull tap, and SHALL tell the player in the Action Bar that the vessel is empty.
+
+#### Scenario: An empty vessel is refused
+- **WHEN** a player tries to drink an empty vessel
+- **THEN** the consumption is cancelled, the vessel stays in the hand, and the Action Bar says that the vessel is empty
+
+#### Scenario: The refusal is heard
+- **WHEN** the consumption of an empty vessel is cancelled
+- **THEN** a dull tap plays
+
+#### Scenario: An empty vessel grants no effect
+- **WHEN** a player drinks an empty vessel
+- **THEN** no potion effect is applied to that player
+

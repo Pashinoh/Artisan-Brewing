@@ -48,11 +48,14 @@ A bottle becomes a portion, a portion can be smelled, and the vessel decides the
   never seconds.
 - **Aroma Inspection.** Right-clicking an `ITEM_FRAME` or `GLOW_ITEM_FRAME` that holds a brewed drink
   releases two colored wisps, plays a quiet inhale, and shows a hint on the Action Bar for 1.5 seconds
-  (recipe name, tier, heat source). Sneak-clicking places or rotates the frame without destroying it.
+  (recipe name, tier, heat source). Sneak-clicking places or rotates the frame without destroying it,
+  one click answers once, and a frame that holds an empty vessel is left alone.
 - **Vessels.** The shipped `vessels.yml` defines two presets: `carafe` (at most 4 sips, 2 sips per
   poured bottle) and `travelers_flask` (at most 6 sips, 2 sips per poured bottle). Each has a crafting
-  recipe under `artisanbrewing:vessel_<id>`. Pouring and decanting are two-handed: vessel in main hand,
-  bottle in off hand. Different brews cannot mix in one vessel.
+  recipe under `artisanbrewing:vessel_<id>`, and an ingredient may be `vessel:<id>`, so the traveler's
+  flask is crafted from the empty carafe. Pouring and decanting are two-handed and work with either
+  hand holding the vessel. Different brews cannot mix in one vessel, a partly drunk bottle is refused,
+  and an empty vessel grants no effect and cannot be drunk.
 
 ## v0.9.0 — *Terroir & Mortar* `[Planned]`
 

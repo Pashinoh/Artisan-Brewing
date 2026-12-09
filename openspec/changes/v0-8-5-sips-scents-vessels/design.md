@@ -97,7 +97,9 @@ A potion item is the right shape because `PlayerItemConsumeEvent` only fires for
 
 ### Decision 6: Transfers happen through one interaction listener at the lowest priority
 
-Pour and decant are both `PlayerInteractEvent` cases: the vessel is in the main hand and the bottle is in the other hand. The listener runs at `EventPriority.LOWEST`, ignores cancelled events, and cancels the event it handles, so the brewing station listener never sees a vessel as an ingredient. That requires the brewing station listener to return early on a cancelled event, which is a one-line change to existing behavior.
+Pour and decant are both `PlayerInteractEvent` cases: the vessel is in one hand and the bottle in the other. The rule is symmetric — the hand that holds the vessel is the vessel hand and the other hand is the bottle hand, whichever hand that is — so a player who holds the bottle in the main hand pours into the vessel of the off hand, and a player who holds the vessel in the off hand decants into the bottle of the main hand.
+
+The listener runs at `EventPriority.LOWEST`, ignores cancelled events, and cancels the event it handles, so the brewing station listener never sees a vessel as an ingredient. That requires the brewing station listener to return early on a cancelled event, which is a one-line change to existing behavior.
 
 The alternative — separate listeners per direction, or a check inside the brewing station listener — was rejected because the two hands make it one decision, and one decision belongs in one place.
 
@@ -111,7 +113,9 @@ The recipes are registered when the plugin is enabled and after every configurat
 
 `PlayerInteractEntityEvent` is the only source of the inspection. The listener looks at the entity, checks that it is an item frame or a glowing item frame, reads the item inside the frame, and answers with the wisps, the cue, and the Action Bar hint.
 
-A sneaking player is not answered at all and the interaction is not cancelled, so placing and rotating a frame keeps working. A frame that holds something without a valid payload is left alone.
+A sneaking player is not answered at all and the interaction is not cancelled, so placing and rotating a frame keeps working. A frame that holds something without a valid payload is left alone, and so is a frame that holds a vessel without a brew, because an empty vessel has no recipe to name.
+
+The answer is given once per click. Paper reports a right click on an entity twice, once as `PlayerInteractEntityEvent` and once as `PlayerInteractAtEntityEvent`, so the listener ignores the at-entity variant, and it answers only the click of the main hand. The wisps are `Particle.Spell` particles that carry the color of the recipe as their data, because the spell particle is the vanilla particle that takes a color.
 
 Scanning the world for frames was rejected outright: it would cost a task tick for a feature that only makes sense in the moment of a click.
 
@@ -129,6 +133,22 @@ The lore of a divided drink shows one pip per sip of the drink: a filled pip for
 
 No line of the lore shows a remaining duration. The v0.8.0 lore already states the tier, the score, the heat, and the brewer, and the pips are added as one more line; the score stays a score, because a score is a quality and not a countdown.
 
+### Decision 11: The empty vessel is a potion without effects
+
+The empty vessel is built by the beverage factory, next to the drink, because it is the same item shape with the same payload key. It carries the vessel id, no brew, and **no effect at all**: the drink builder applies the effects of a tier, and an empty vessel has no tier, so the builder clears the effects instead of falling back to a tier. The earlier build let the empty vessel fall through to the burnt tier, which handed an empty vessel the nausea of a burnt brew.
+
+Drinking an empty vessel is refused rather than answered: the consume event is cancelled, the glass taps dull, and the Action Bar says that the vessel is empty. Spending the vessel on a click that grants nothing would be the worse outcome.
+
+A separate builder for the empty vessel was rejected because the payload key, the lore, the name, and the visual overrides of a vessel are the same code as for a drink, and a second builder would be a second place where they could drift apart.
+
+### Decision 12: A prerequisite vessel is an exact choice
+
+An ingredient of a vessel preset is either a material or `vessel:<id>`, which asks for the empty vessel of another preset and upgrades one vessel into another. The registry loads in two passes, so a prerequisite may be declared later in the file, and it drops a preset whose prerequisite is missing or whose prerequisites form a cycle, logging the reason in both cases.
+
+The prerequisite is registered as `RecipeChoice.ExactChoice` of the empty vessel, not as a material, so only the empty vessel satisfies it: a filled carafe and a plain glass bottle never craft the traveler's flask. The exact choice is also what makes the prerequisite an upgrade rather than a second way to make the same item.
+
+A material-only ingredient list was rejected because it cannot express an upgrade, and a separate `upgrades:` field was rejected because it would split the crafting rule of a preset across two places.
+
 ## Risks / Trade-offs
 
 - **The extension object holds numbers that arrive as doubles.** The payload is parsed into a map of untyped values, so `sips_left` arrives as `2.0`. Every read has to go through a numeric conversion, and a value that is not a number has to be treated as absent rather than crash the item. The reading helpers are therefore the single place where the portion state is interpreted.
@@ -138,6 +158,9 @@ No line of the lore shows a remaining duration. The v0.8.0 lore already states t
 - **Two listeners look at the same interaction.** The brewing station listener and the vessel listener both handle `PlayerInteractEvent`. The priority and the cancel rule keep them apart, and the brewing station listener has to respect the cancelled flag.
 - **A drink that is not in a vessel can hold several sips.** The decant produces a standard bottle that holds the decanted sips, so the sip logic on a plain bottle is not the single-sip case only. The bottle is still a potion, so the same replacement rule applies.
 - **The payload version stays `1` while the meaning of `ext` grows.** A plugin that reads `ext` directly sees new keys. That is the price of the roadmap decision D4, and the keys are additive, so an older reader that ignores them keeps working.
+- **A missing tier now means an empty effect list.** The drink builder used to fall back to a tier when the tier was missing, and that fallback handed the empty vessel the nausea of a burnt brew. Every new caller of the builder has to pass a tier for every drink it builds.
+- **A prerequisite can name a preset that does not exist.** The registry resolves the prerequisites in a second pass and drops a preset whose prerequisite is missing or cyclic, logging the reason in both cases, so a typo costs one vessel rather than the whole file.
+- **The prerequisite is registered as a snapshot of the empty vessel.** The item the recipe asks for is built when the recipe is registered, so a change to the look of a vessel is only picked up by the next configuration reload.
 
 ## Migration Plan
 

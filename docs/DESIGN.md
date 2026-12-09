@@ -1,6 +1,6 @@
 # Artisan Brewing — Design & Technical Specification
 
-**Status:** v0.8.0 *The First Steep* implemented and verified — 104 unit tests, smoke test PASS on Paper 26.1.2 / 26.2 / 26.3
+**Status:** v0.8.5-beta.1 *Sips, Scents & Vessels* implemented — the unit suite and the smoke test on Paper 26.1.2 / 26.2 / 26.3 pass
 **Baseline:** PaperMC 26.1+ (`api-version: '26.1'`), Java 25, Kotlin 2.4.21, Gradle 9.9.3
 **Contract:** `openspec/specs/` is the **sole normative source**. `docs/DESIGN.md` and `docs/ROADMAP.md` are narrative and never override it; when they disagree, the spec wins.
 
@@ -99,19 +99,23 @@ Potion effects are built with the explicit visibility flags `ambient = false`, `
 
 A drink item carries the per-sip duration of every effect stored in the potion metadata. The lore of a divided drink shows one pip per sip (`◉` for a sip still present, `○` for a sip already taken); the lore of an undivided drink is unchanged. When a player drinks one sip, the consumed item is replaced by the same drink carrying one sip less and an updated pip lore. The last sip of a custom vessel leaves the empty custom vessel; a standard drink of one sip leaves a plain glass bottle.
 
+An empty vessel is a potion with no effect at all: it never carries a tier, and a missing tier means an empty effect list instead of the nausea of a burnt brew. Drinking it is refused — the consume event is cancelled, the glass taps dull, and the Action Bar says the vessel is empty — so an empty vessel is never spent for nothing.
+
 An empty `BUCKET` on an active session cancels **and clears** the batch in one click: the cauldron becomes `Material.CAULDRON` and the bucket stays **empty**, because infused brew water cannot be reclaimed as clean water. A `WATER_BUCKET` cannot refill a station that carries a session.
 
 ### 2.6 Transfers and vessels
 
-Vessel transfer is handled by `VesselTransferListener` at the lowest priority, ignoring cancelled events and cancelling what it answers. The vessel must be in the main hand and the bottle in the off hand.
+Vessel transfer is handled by `VesselTransferListener` at the lowest priority, ignoring cancelled events and cancelling what it answers. The rule is symmetric: the hand that holds the vessel is the vessel hand and the other hand is the bottle hand, whichever hand that is, so a bottle in the main hand is poured into the vessel in the off hand and a vessel in the off hand is decanted into the bottle in the main hand.
 
-**Pouring** a brewed bottle from the off hand into the vessel in the main hand adds the sips the vessel takes from one bottle and replaces the bottle with an empty glass bottle. A pour is refused when the vessel cannot take the whole contribution, when the recipe or the quality differs, or when the vessel is already holding a different brew.
+**Pouring** a brewed bottle into the vessel of the other hand adds the sips the vessel takes from one bottle and replaces the bottle with an empty glass bottle. A pour is refused when the vessel cannot take the whole contribution, when the recipe or the quality differs, when the vessel is already holding a different brew, or when the bottle was already partly drunk.
 
-**Decanting** moves up to the sips the vessel takes from one bottle into an empty glass bottle in the off hand and keeps the rest in the vessel. The brewing station never sees a vessel as an ingredient; no liquid moves through a crafting grid, and the brewing station still yields one bottle per cauldron water level.
+**Decanting** moves up to the sips the vessel takes from one bottle into an empty glass bottle in the other hand and keeps the rest in the vessel; a stack of glass bottles loses exactly one bottle to the decant. The brewing station never sees a vessel as an ingredient; no liquid moves through a crafting grid, and the brewing station still yields one bottle per cauldron water level.
 
 ### 2.7 Aroma inspection
 
 Right-clicking an `ITEM_FRAME` or `GLOW_ITEM_FRAME` that holds a brewed drink releases two subtle wisps in the tint of the recipe, plays a quiet inhale, and shows a qualitative hint on the Action Bar for 1.5 seconds (the display name of the recipe, the tier, the heat source, no numbers). A sneaking player is not answered; the frame retains its vanilla behavior for placing and rotation. The inspection runs only from the interaction event; the plugin never scans the world for frames.
+
+The wisps are `Particle.Spell` particles that carry the color of the recipe as their data. One click answers once: Paper reports a right click on an entity both as `PlayerInteractEntityEvent` and as `PlayerInteractAtEntityEvent`, so the at-entity variant is ignored, and only the click of the main hand is answered. A frame that holds a vessel without a brew is left alone, because an empty vessel has no recipe to name.
 
 ### 2.8 Public API
 
@@ -152,14 +156,16 @@ The share of an effect is the undivided duration divided by the number of sips, 
 
 ### 3.3 Vessels
 
-Vessel presets are defined in a `vessels.yml` file shipped in the plugin data folder. Each preset declares its id, display name, sip limit (`max_sips`), sips per poured bottle (`sips_per_bottle`), crafting materials, and optional `item_model` and `custom_model_data`. A faulty preset is skipped with an error in the console; the valid ones still load.
+Vessel presets are defined in a `vessels.yml` file shipped in the plugin data folder. Each preset declares its id, display name, sip limit (`max_sips`), sips per poured bottle (`sips_per_bottle`), crafting ingredients, and optional `item_model` and `custom_model_data`. An ingredient is either a Minecraft material or `vessel:<id>`, which asks for the empty vessel of another preset and upgrades one vessel into another. A faulty preset is skipped with an error in the console; the valid ones still load.
 
-| Preset | Sip limit | Sips per bottle | Crafting recipe |
+| Preset | Sip limit | Sips per bottle | Ingredients |
 | :--- | ---: | ---: | :--- |
-| `carafe` | 4 | 2 | `artisanbrewing:vessel_carafe` |
-| `travelers_flask` | 6 | 2 | `artisanbrewing:vessel_travelers_flask` |
+| `carafe` | 4 | 2 | glass, brick, honeycomb |
+| `travelers_flask` | 6 | 2 | the empty carafe, leather, a copper ingot, an amethyst shard |
 
-Every filled and empty vessel has a maximum stack size of one. Each preset gets one shapeless crafting recipe under the key `artisanbrewing:vessel_<id>`; recipes are registered on enable and on every reload, the recipes of presets no longer loaded are removed on a reload, and every recipe is removed on disable.
+The registry loads in two passes, so a prerequisite may be declared later in the file. A preset whose prerequisite is missing, or whose presets form a cycle, is dropped with an error in the console; a dropped preset registers no recipe.
+
+Every filled and empty vessel has a maximum stack size of one. Each preset gets one shapeless crafting recipe under the key `artisanbrewing:vessel_<id>`; a prerequisite is registered as an exact choice of the empty vessel, so only an empty vessel upgrades a vessel — a filled carafe and a plain glass bottle never craft the traveler's flask. Recipes are registered on enable and on every reload, the recipes of presets no longer loaded are removed on a reload, and every recipe is removed on disable.
 
 ### 3.4 Portion state example
 
@@ -183,11 +189,12 @@ A bottle decanted from a vessel carries portion state in `ext`; it is a plain gl
 ```text
 src/main/kotlin/com/server/brewing/
 ├── BrewingPlugin.kt          // lifecycle, wiring, reload, session restore, version warning
+├── api/                      // BrewData, BrewSippedEvent
 ├── command/BrewCommand.kt    // /brew reload, /brew give, /brew info (permission brewing.admin)
-├── config/                   // BrewPayload, MessageConfig, PluginConfig, PotionEffectSpec, Recipe, RecipeRegistry
+├── config/                   // BrewPayload, MessageConfig, PluginConfig, PotionEffectSpec, PortionState, Recipe, RecipeRegistry, VesselIngredient, VesselPreset, VesselRegistry
 ├── event/                    // BrewLockedEvent, BrewRuinedEvent, BrewHarvestedEvent
 ├── state/                    // ActiveCauldronRegistry, BrewContext, BrewState, PackedBlockPos, PackedChunkPos, SessionPersistence
-├── engine/                   // BeverageFactory, BrewStation, ExtractionEngine, HeatSource, QualityTier, SensoryCues
+├── engine/                   // BeverageFactory, BrewStation, ExtractionEngine, HeatSource, QualityTier, SensoryCues, SipEngine
 ├── listener/                 // CauldronInteractListener, CauldronProtectionListener, SipConsumeListener, VesselTransferListener, AromaInspectListener
 └── task/                     // CauldronVisualTask, HudPriorityLock
 ```
@@ -201,8 +208,8 @@ Tests live in `src/test/kotlin/` mirroring the same package layout and cover onl
 | `plugin.yml` | `main: com.server.brewing.BrewingPlugin`, `version` injected from the Gradle project version, `api-version: '26.1'`, `license: GPL-3.0`, `libraries:` (Kotlin standard library, resolved by the server), command `/brew` with the subcommands `reload`, `give`, and `info`, permission `brewing.admin` |
 | `config.yml` | `visual-task-interval-ticks: 10`, `max-active-cauldrons-per-chunk: 16`, `visual-radius-blocks: 24`, `min-steep-ratio: 0.5`, `high-precision-threshold: 95`, `high-precision-duration-multiplier: 1.25`, `heat-multipliers`, `heat-window-multipliers` |
 | `recipes.yml` | recipe list: `id`, `display_name`, `ingredients` (2–3), `ideal_time_seconds`, `window_seconds`, `color_hex`, `lore`, `effects`, optional `item_model` / `custom_model_data`; six starter presets are shipped, two- and three-ingredient sequences with ideal times from 45 to 120 seconds |
-| `vessels.yml` | vessel presets with id, display_name, max_sips, sips_per_bottle, ingredients, optional item_model / custom_model_data; two shipped presets: `carafe` and `travelers_flask` |
-| `messages.yml` | all MiniMessage in five sections: `hud.*` (status words), `feedback.*` (the six refusals plus vessel feedback), `command.*` (the answers of `/brew reload`, `/brew give`, and `/brew info`), `item.*` (beverage name and lore), `aroma.*` (the aroma hint) |
+| `vessels.yml` | vessel presets with id, display_name, max_sips, sips_per_bottle, ingredients (a material or `vessel:<id>`), optional item_model / custom_model_data; two shipped presets: `carafe` and `travelers_flask` |
+| `messages.yml` | all MiniMessage in five sections: `hud.*` (status words), `feedback.*` (the ten refusals, four of them about a vessel), `command.*` (the answers of `/brew reload`, `/brew give`, and `/brew info`), `item.*` (beverage name and lore), `aroma.*` (the aroma hint) |
 
 `/brew reload` reloads `config.yml`, `messages.yml`, `recipes.yml`, and `vessels.yml` without a restart; bad recipes are skipped and logged.
 
