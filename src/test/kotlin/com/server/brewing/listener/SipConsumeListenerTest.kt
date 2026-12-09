@@ -53,7 +53,7 @@ class SipConsumeListenerTest : PluginTestBase() {
         val recipe = requireNotNull(plugin.recipes().byId("honey_sweet_tea"))
         val preset = requireNotNull(plugin.vessels().byId("carafe"))
         val payload = requireNotNull(plugin.beverages().payloadOf(bottle()))
-        val portion = PortionState("carafe", 1, 4, mapOf("REGENERATION" to 1200))
+        val portion = PortionState("carafe", 1, 3, mapOf("REGENERATION" to 1200))
         return plugin.beverages().createDrink(payload, QualityTier.ARTISAN, portion, recipe, preset)
     }
 
@@ -101,7 +101,7 @@ class SipConsumeListenerTest : PluginTestBase() {
         val event = consume(vesselWithOneSip())
 
         val replacement = requireNotNull(event.replacement)
-        assertEquals(Material.POTION, replacement.type)
+        assertEquals(Material.GLASS_BOTTLE, replacement.type)
         val payload = requireNotNull(plugin.beverages().payloadOf(replacement))
         assertEquals("carafe", payload.vesselId())
         assertEquals(0, payload.sipsLeft())
@@ -117,10 +117,14 @@ class SipConsumeListenerTest : PluginTestBase() {
     }
 
     @Test
-    fun anEmptyVesselCarriesNoEffect() {
-        val meta = requireNotNull(vessel().itemMeta as? org.bukkit.inventory.meta.PotionMeta)
+    fun anEmptyVesselCarriesNoBrew() {
+        val empty = vessel()
 
-        assertTrue(meta.customEffects.isEmpty(), meta.customEffects.toString())
+        assertEquals(Material.GLASS_BOTTLE, empty.type)
+        val payload = requireNotNull(plugin.beverages().payloadOf(empty))
+        assertNull(payload.recipeId)
+        assertNull(payload.quality)
+        assertEquals(0, payload.sipsLeft())
     }
 
     @Test

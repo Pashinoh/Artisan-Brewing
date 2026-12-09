@@ -16,6 +16,7 @@ feedback:
   vessel-mixed: "<red>This vessel already holds a different brew."
   vessel-empty: "<red>This vessel is empty."
   vessel-partial: "<red>This bottle is already partly drunk."
+  vessel-blocked: "<red>A vessel cannot be used here."
 
 aroma:
   hint: "<gray>Aroma of <recipe> <dark_gray>• <gray><tier> <dark_gray>• <gray><heat>"
@@ -45,3 +46,4 @@ item:
     brewer: "<!i><dark_gray>Brewed by <gray><brewer>"
     heat: "<!i><gray>Heat: <white><heat>"
     precision: "<gold> (★ High Precision)"
+    empty: "<!i><dark_gray>Empty · <gray><capacity> sips"

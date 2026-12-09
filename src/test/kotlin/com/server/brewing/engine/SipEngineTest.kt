@@ -7,104 +7,85 @@ import org.junit.jupiter.api.Test
 class SipEngineTest {
 
     @Test
-    fun proportionalSplit() {
-        assertEquals(30, SipEngine.perSipTicks(120, 4))
-        assertEquals(60, SipEngine.perSipTicks(120, 2))
+    fun aSipIsTheWholeDose() {
+        assertEquals(3000, SipEngine.doseTicks(3000))
+        assertEquals(120, SipEngine.doseTicks(120))
     }
 
     @Test
-    fun shareBelowOneSecondIsLiftedToOneSecond() {
-        assertEquals(20, SipEngine.perSipTicks(20, 4))
-        assertEquals(20, SipEngine.perSipTicks(40, 8))
+    fun aNegativeDurationIsNoDuration() {
+        assertEquals(0, SipEngine.doseTicks(-5))
     }
 
     @Test
-    fun shortEffectKeepsOneTickPerSip() {
-        assertEquals(1, SipEngine.perSipTicks(4, 8))
-        assertEquals(2, SipEngine.perSipTicks(8, 4))
+    fun pourIntoAnEmptyVessel() {
+        val result = SipEngine.pour(0, 1, 3)
+
+        assertEquals(1, result.sipsLeft)
+        assertEquals(3, result.sipsTotal)
     }
 
     @Test
-    fun singleSipKeepsTheWholeDuration() {
-        assertEquals(120, SipEngine.perSipTicks(120, 1))
-        assertEquals(20, SipEngine.perSipTicks(20, 1))
+    fun pourIntoAPartlyFilledVessel() {
+        val result = SipEngine.pour(2, 1, 3)
+
+        assertEquals(3, result.sipsLeft)
+        assertEquals(3, result.sipsTotal)
     }
 
     @Test
-    fun noSipIsStrongerThanTheDrink() {
-        for (total in 1..12) {
-            for (base in 1..400) {
-                val share = SipEngine.perSipTicks(base, total)
-                assertTrue(share <= base, "a sip of $base ticks over $total sips carried $share ticks")
-                assertTrue(share >= 1 || base <= 0)
+    fun aPourNeverExceedsTheCapacity() {
+        val result = SipEngine.pour(3, 1, 3)
+
+        assertEquals(3, result.sipsLeft)
+        assertEquals(3, result.sipsTotal)
+    }
+
+    @Test
+    fun theSlotsOfAVesselNeverGrow() {
+        for (left in 0..5) {
+            for (added in 0..5) {
+                val result = SipEngine.pour(left, added, 3)
+
+                assertEquals(3, result.sipsTotal)
+                assertTrue(result.sipsLeft in 0..3)
             }
         }
     }
 
     @Test
-    fun pourIntoAnEmptyVessel() {
-        val result = SipEngine.pour(
-            emptyMap(),
-            0,
-            0,
-            mapOf("SPEED" to 240),
-            2
-        )
-
-        assertEquals(mapOf("SPEED" to 240), result.base)
-        assertEquals(2, result.sipsTotal)
-        assertEquals(2, result.sipsLeft)
-    }
-
-    @Test
-    fun pourIntoAPartlyFilledVessel() {
-        val result = SipEngine.pour(
-            mapOf("SPEED" to 240),
-            2,
-            2,
-            mapOf("SPEED" to 240),
-            2
-        )
-
-        assertEquals(mapOf("SPEED" to 480), result.base)
-        assertEquals(4, result.sipsTotal)
-        assertEquals(4, result.sipsLeft)
-    }
-
-    @Test
     fun decantLeavesSipsBehind() {
-        val result = SipEngine.decant(mapOf("SPEED" to 480), 4, 4, 2)
+        val result = SipEngine.decant(3, 1)
 
-        assertEquals(mapOf("SPEED" to 240), result.bottleBase)
-        assertEquals(2, result.bottleSips)
+        assertEquals(1, result.movedSips)
         assertEquals(2, result.vesselSipsLeft)
     }
 
     @Test
     fun decantEmptiesTheVessel() {
-        val result = SipEngine.decant(mapOf("SPEED" to 120), 2, 1, 2)
+        val result = SipEngine.decant(1, 1)
 
-        assertEquals(mapOf("SPEED" to 60), result.bottleBase)
-        assertEquals(1, result.bottleSips)
+        assertEquals(1, result.movedSips)
         assertEquals(0, result.vesselSipsLeft)
     }
 
     @Test
-    fun theBaseOfADividedLiquidNeverChanges() {
-        val vesselBase = mapOf("SPEED" to 480, "REGENERATION" to 240)
-        val result = SipEngine.decant(vesselBase, 4, 4, 2)
+    fun anEmptyVesselMovesNothing() {
+        val result = SipEngine.decant(0, 1)
 
-        // The vessel keeps its division basis, so the sips that stay carry the
-        // same share as before and the liquid loses no remainder.
-        assertEquals(120, SipEngine.perSipTicks(vesselBase.getValue("SPEED"), 4))
-        assertEquals(2, result.vesselSipsLeft)
-        assertEquals(mapOf("SPEED" to 240, "REGENERATION" to 120), result.bottleBase)
+        assertEquals(0, result.movedSips)
+        assertEquals(0, result.vesselSipsLeft)
     }
 
     @Test
-    fun theContentOfABottleIsItsRemainingSips() {
-        val content = SipEngine.liquidDurations(mapOf("SPEED" to 120), 2, 1)
+    fun theScoreOfAPourIsTheWeightedAverage() {
+        assertEquals(91, SipEngine.blendScore(97, 2, 80, 1))
+        assertEquals(85, SipEngine.blendScore(90, 1, 80, 1))
+        assertEquals(84, SipEngine.blendScore(97, 1, 80, 3))
+    }
 
-        assertEquals(mapOf("SPEED" to 60), content)
+    @Test
+    fun theScoreOfAnEmptyBlendIsTheScoreOfTheVessel() {
+        assertEquals(97, SipEngine.blendScore(97, 0, 80, 0))
     }
 }

@@ -1,8 +1,11 @@
 package com.server.brewing.listener
 
 import com.server.brewing.PluginTestBase
+import com.server.brewing.config.BrewPayload
 import com.server.brewing.config.PortionState
+import com.server.brewing.engine.HeatSource
 import com.server.brewing.engine.QualityTier
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Material
 import org.bukkit.block.BlockFace
 import org.bukkit.event.Event
@@ -10,6 +13,7 @@ import org.bukkit.event.block.Action
 import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.ItemStack
+import org.bukkit.inventory.meta.PotionMeta
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -35,6 +39,61 @@ class VesselTransferListenerTest : PluginTestBase() {
         server.pluginManager.callEvent(interact())
     }
 
+    private fun decant() {
+        player.inventory.setItemInOffHand(ItemStack(Material.GLASS_BOTTLE))
+        server.pluginManager.callEvent(interact())
+    }
+
+    private fun loreOf(item: ItemStack): List<String> {
+        val meta = requireNotNull(item.itemMeta as? PotionMeta)
+        return meta.lore().orEmpty().map { PlainTextComponentSerializer.plainText().serialize(it) }
+    }
+
+    private fun effectsOf(item: ItemStack): List<String> {
+        val meta = requireNotNull(item.itemMeta as? PotionMeta)
+        return meta.customEffects.map { it.type.key.key.uppercase() }
+    }
+
+    private fun scoredBottle(score: Int, highPrecision: Boolean = false): ItemStack {
+        val recipe = requireNotNull(plugin.recipes().byId("honey_sweet_tea"))
+        return plugin.beverages().create(
+            recipe,
+            QualityTier.ARTISAN,
+            score,
+            player,
+            HeatSource.CAMPFIRE,
+            1,
+            highPrecision,
+            if (highPrecision) 1.25 else 1.0,
+            false
+        )
+    }
+
+    /**
+     * A drink whose effect lasts two and a half minutes, a brew that is no
+     * longer in the recipe book.
+     */
+    private fun longDrink(): ItemStack {
+        val payload = BrewPayload(
+            BrewPayload.CURRENT_VERSION,
+            "long_brew",
+            QualityTier.ARTISAN.name,
+            90,
+            player.uniqueId.toString(),
+            player.name,
+            0L,
+            HeatSource.CAMPFIRE.name,
+            mapOf()
+        )
+        return plugin.beverages().createDrink(
+            payload,
+            QualityTier.ARTISAN,
+            PortionState(null, 1, 1, mapOf("SPEED" to 3000)),
+            null,
+            null
+        )
+    }
+
     @Test
     fun aBottleIsPouredIntoAnEmptyCarafe() {
         player.inventory.setItemInMainHand(vessel())
@@ -43,9 +102,18 @@ class VesselTransferListenerTest : PluginTestBase() {
 
         val portion = portionOf(player.inventory.itemInMainHand)
         assertEquals("carafe", portion.vesselId)
-        assertEquals(2, portion.sipsLeft)
-        assertEquals(2, portion.sipsTotal)
+        assertEquals(1, portion.sipsLeft)
+        assertEquals(3, portion.sipsTotal)
         assertEquals(Material.GLASS_BOTTLE, player.inventory.itemInOffHand.type)
+    }
+
+    @Test
+    fun thePipsShowTheCapacityOfTheCarafe() {
+        player.inventory.setItemInMainHand(vessel())
+        pour()
+        pour()
+
+        assertEquals("◉ ◉ ○", loreOf(player.inventory.itemInMainHand).last())
     }
 
     @Test
@@ -54,10 +122,11 @@ class VesselTransferListenerTest : PluginTestBase() {
 
         pour()
         pour()
+        pour()
 
         val portion = portionOf(player.inventory.itemInMainHand)
-        assertEquals(4, portion.sipsLeft)
-        assertEquals(4, portion.sipsTotal)
+        assertEquals(3, portion.sipsLeft)
+        assertEquals(3, portion.sipsTotal)
     }
 
     @Test
@@ -65,14 +134,34 @@ class VesselTransferListenerTest : PluginTestBase() {
         player.inventory.setItemInMainHand(vessel())
         pour()
         pour()
+        pour()
         val filled = player.inventory.itemInMainHand.clone()
 
         pour(bottle())
 
-        assertEquals(4, portionOf(player.inventory.itemInMainHand).sipsLeft)
+        assertEquals(3, portionOf(player.inventory.itemInMainHand).sipsLeft)
         assertEquals(Material.POTION, player.inventory.itemInOffHand.type)
         assertTrue(filled.isSimilar(player.inventory.itemInMainHand))
         assertNotNull(player.nextActionBar())
+    }
+
+    @Test
+    fun thePipCountNeverExceedsTheCapacity() {
+        player.inventory.setItemInMainHand(vessel())
+
+        repeat(5) {
+            pour()
+            val portion = portionOf(player.inventory.itemInMainHand)
+            assertEquals(3, portion.sipsTotal)
+            assertTrue(portion.sipsLeft in 0..3, "the vessel held ${portion.sipsLeft} sips")
+        }
+
+        repeat(5) {
+            decant()
+            val portion = portionOf(player.inventory.itemInMainHand)
+            assertEquals(3, portion.sipsTotal)
+            assertTrue(portion.sipsLeft in 0..3, "the vessel held ${portion.sipsLeft} sips")
+        }
     }
 
     @Test
@@ -82,7 +171,7 @@ class VesselTransferListenerTest : PluginTestBase() {
 
         pour(bottle("ember_tonic"))
 
-        assertEquals(2, portionOf(player.inventory.itemInMainHand).sipsLeft)
+        assertEquals(1, portionOf(player.inventory.itemInMainHand).sipsLeft)
         assertEquals(Material.POTION, player.inventory.itemInOffHand.type)
         assertNotNull(player.nextActionBar())
     }
@@ -94,7 +183,7 @@ class VesselTransferListenerTest : PluginTestBase() {
 
         pour(bottle(tier = QualityTier.WEAK))
 
-        assertEquals(2, portionOf(player.inventory.itemInMainHand).sipsLeft)
+        assertEquals(1, portionOf(player.inventory.itemInMainHand).sipsLeft)
         assertEquals(Material.POTION, player.inventory.itemInOffHand.type)
         assertNotNull(player.nextActionBar())
     }
@@ -104,29 +193,26 @@ class VesselTransferListenerTest : PluginTestBase() {
         player.inventory.setItemInMainHand(vessel())
         pour()
         pour()
-        player.inventory.setItemInOffHand(ItemStack(Material.GLASS_BOTTLE))
-
-        server.pluginManager.callEvent(interact())
+        decant()
 
         val bottlePortion = portionOf(player.inventory.itemInOffHand)
         assertNull(bottlePortion.vesselId)
-        assertEquals(2, bottlePortion.sipsLeft)
-        assertEquals(2, bottlePortion.sipsTotal)
+        assertEquals(1, bottlePortion.sipsLeft)
+        assertEquals(1, bottlePortion.sipsTotal)
         val vesselPortion = portionOf(player.inventory.itemInMainHand)
-        assertEquals(2, vesselPortion.sipsLeft)
-        assertEquals(4, vesselPortion.sipsTotal)
+        assertEquals(1, vesselPortion.sipsLeft)
+        assertEquals(3, vesselPortion.sipsTotal)
     }
 
     @Test
     fun theLastSipsAreDecanted() {
         player.inventory.setItemInMainHand(vessel())
         pour()
-        player.inventory.setItemInOffHand(ItemStack(Material.GLASS_BOTTLE))
+        decant()
 
-        server.pluginManager.callEvent(interact())
-
-        assertEquals(2, portionOf(player.inventory.itemInOffHand).sipsLeft)
+        assertEquals(1, portionOf(player.inventory.itemInOffHand).sipsLeft)
         assertEquals(0, portionOf(player.inventory.itemInMainHand).sipsLeft)
+        assertEquals(Material.GLASS_BOTTLE, player.inventory.itemInMainHand.type)
     }
 
     @Test
@@ -141,7 +227,7 @@ class VesselTransferListenerTest : PluginTestBase() {
     }
 
     @Test
-    fun aVesselInTheMainHandNeverReachesTheBrewingStation() {
+    fun aVesselIsRefusedAtTheBrewingStation() {
         world.getBlockAt(0, 64, 0).type = Material.WATER_CAULDRON
         world.getBlockAt(0, 63, 0).type = Material.MAGMA_BLOCK
         player.inventory.setItemInMainHand(vessel())
@@ -149,10 +235,20 @@ class VesselTransferListenerTest : PluginTestBase() {
         val event = interact()
         server.pluginManager.callEvent(event)
 
-        assertEquals(Event.Result.DENY, event.useInteractedBlock())
         assertTrue(plugin.sessions().all().isEmpty())
-        // The station never answered, so it never showed its own refusal.
-        assertNull(player.nextActionBar())
+        // The station answered with its own refusal.
+        assertNotNull(player.nextActionBar())
+    }
+
+    @Test
+    fun aVesselNeverFillsItselfWithWater() {
+        world.getBlockAt(0, 64, 0).type = Material.WATER
+        player.inventory.setItemInMainHand(vessel())
+
+        val event = interact()
+        server.pluginManager.callEvent(event)
+
+        assertEquals(Event.Result.DENY, event.useInteractedBlock())
     }
 
     @Test
@@ -177,7 +273,7 @@ class VesselTransferListenerTest : PluginTestBase() {
 
         val portion = portionOf(player.inventory.itemInOffHand)
         assertEquals("carafe", portion.vesselId)
-        assertEquals(2, portion.sipsLeft)
+        assertEquals(1, portion.sipsLeft)
         assertEquals(Material.GLASS_BOTTLE, player.inventory.itemInMainHand.type)
     }
 
@@ -192,7 +288,19 @@ class VesselTransferListenerTest : PluginTestBase() {
 
         val bottlePortion = portionOf(player.inventory.itemInMainHand)
         assertNull(bottlePortion.vesselId)
-        assertEquals(2, bottlePortion.sipsLeft)
+        assertEquals(1, bottlePortion.sipsLeft)
+        assertEquals(0, portionOf(player.inventory.itemInOffHand).sipsLeft)
+    }
+
+    @Test
+    fun aVesselIsNeverDecantedIntoAnotherVessel() {
+        player.inventory.setItemInMainHand(vessel())
+        pour()
+        player.inventory.setItemInOffHand(vessel())
+
+        server.pluginManager.callEvent(interact())
+
+        assertEquals(1, portionOf(player.inventory.itemInMainHand).sipsLeft)
         assertEquals(0, portionOf(player.inventory.itemInOffHand).sipsLeft)
     }
 
@@ -223,7 +331,88 @@ class VesselTransferListenerTest : PluginTestBase() {
             payload?.recipeId != null && payload.vesselId() == null
         }
         assertNotNull(filled, "the decant did not fill a bottle")
-        assertEquals(2, portionOf(requireNotNull(filled)).sipsLeft)
+        assertEquals(1, portionOf(requireNotNull(filled)).sipsLeft)
+    }
+
+    @Test
+    fun theDurationSurvivesAPourAndADecant() {
+        player.inventory.setItemInMainHand(vessel())
+        player.inventory.setItemInOffHand(longDrink())
+
+        server.pluginManager.callEvent(interact())
+
+        val vessel = player.inventory.itemInMainHand
+        val effect = requireNotNull(vessel.itemMeta as? PotionMeta).customEffects.first()
+        assertEquals(3000, effect.duration)
+
+        decant()
+
+        val bottle = player.inventory.itemInOffHand
+        val decanted = requireNotNull(bottle.itemMeta as? PotionMeta).customEffects.first()
+        assertEquals(3000, decanted.duration)
+    }
+
+    @Test
+    fun anEmptiedVesselTakesOnlyTheNewRecipe() {
+        player.inventory.setItemInMainHand(vessel())
+        pour()
+        decant()
+        assertEquals(0, portionOf(player.inventory.itemInMainHand).sipsLeft)
+
+        pour(bottle("ember_tonic"))
+
+        val vessel = player.inventory.itemInMainHand
+        assertEquals(listOf("FIRE_RESISTANCE", "STRENGTH"), effectsOf(vessel))
+    }
+
+    @Test
+    fun theScoreOfAPourIsTheWeightedAverage() {
+        player.inventory.setItemInMainHand(vessel())
+        pour(scoredBottle(97))
+        pour(scoredBottle(61))
+
+        val payload = requireNotNull(plugin.beverages().payloadOf(player.inventory.itemInMainHand))
+        assertEquals(79, payload.score)
+    }
+
+    @Test
+    fun aBlendedScoreBelowTheThresholdDropsThePrecisionBonus() {
+        player.inventory.setItemInMainHand(vessel())
+        pour(scoredBottle(97, highPrecision = true))
+        val before = requireNotNull(plugin.beverages().payloadOf(player.inventory.itemInMainHand))
+        assertEquals(1.25, before.potencyBonus())
+
+        pour(scoredBottle(61))
+
+        val after = requireNotNull(plugin.beverages().payloadOf(player.inventory.itemInMainHand))
+        assertEquals(79, after.score)
+        assertNull(after.potencyBonus())
+    }
+
+    @Test
+    fun aBlendedScoreAboveTheThresholdWinsThePrecisionBonus() {
+        player.inventory.setItemInMainHand(vessel())
+        pour(scoredBottle(97))
+        val before = requireNotNull(plugin.beverages().payloadOf(player.inventory.itemInMainHand))
+        assertNull(before.potencyBonus())
+
+        pour(scoredBottle(97))
+
+        val after = requireNotNull(plugin.beverages().payloadOf(player.inventory.itemInMainHand))
+        assertEquals(97, after.score)
+        assertEquals(1.25, after.potencyBonus())
+    }
+
+    @Test
+    fun aFilledVesselCarriesTheNameOfItsRecipe() {
+        player.inventory.setItemInMainHand(vessel())
+
+        pour()
+
+        val name = requireNotNull(player.inventory.itemInMainHand.itemMeta?.displayName())
+        val plain = PlainTextComponentSerializer.plainText().serialize(name)
+        assertTrue(plain.contains("Carafe"), plain)
+        assertTrue(plain.contains("Sunset Honey"), plain)
     }
 
     /**

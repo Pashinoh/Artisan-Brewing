@@ -96,6 +96,19 @@ class BeverageFactory(messages: MessageConfig) {
         recipe: Recipe?,
         vessel: VesselPreset?
     ): ItemStack {
+        // The slots of a vessel are its capacity, so the pip count can never
+        // grow beyond it.
+        val state = if (vessel == null) {
+            portion
+        } else {
+            val slots = portion.sipsTotal.coerceAtMost(vessel.maxSips)
+            portion.copy(
+                sipsTotal = slots,
+                sipsLeft = portion.sipsLeft.coerceIn(0, slots)
+            )
+        }
+        // The item is always built from scratch, so a rebuild never carries a
+        // visual or an effect of the item it replaces.
         val item = ItemStack(Material.POTION)
         val meta = requireNotNull(item.itemMeta as? PotionMeta) {
             "a potion item must carry potion metadata"
@@ -105,14 +118,17 @@ class BeverageFactory(messages: MessageConfig) {
             meta.setColor(colorFor(recipe, tier))
         }
         meta.displayName(displayNameOf(payload, tier, recipe, vessel))
-        meta.lore(loreOf(payload, tier, recipe, portion))
+        meta.lore(loreOf(payload, tier, recipe, state))
         meta.setEnchantmentGlintOverride(tier == QualityTier.ARTISAN)
         applyVisualOverrides(meta, recipe, vessel)
-        applyPortionEffects(meta, payload, tier, portion, recipe)
+        applyEffectsOfDrink(meta, payload, tier, state, recipe)
+        // The payload records the durations the item really carries, so a later
+        // rebuild keeps them even when the recipe is gone.
+        val stored = payloadWithPortion(payload, state.copy(baseDurationTicks = durationsOf(meta)))
         meta.persistentDataContainer.set(
             payloadKey,
             PersistentDataType.STRING,
-            payloadWithPortion(payload, portion).toJson()
+            stored.toJson()
         )
         item.itemMeta = meta
         if (vessel != null) {
@@ -125,11 +141,26 @@ class BeverageFactory(messages: MessageConfig) {
     /**
      * Builds the empty vessel of a preset.
      *
-     * The empty vessel carries the same payload key as a drink, so there is
-     * exactly one place where the state of a drink lives. It never carries a
-     * tier, so it never carries the nausea of a burnt brew.
+     * The empty vessel is a plain glass bottle that carries the payload of the
+     * vessel it is: the id of the preset, no brew, and the capacity of the
+     * preset as its number of pip slots. It never carries a tier, so it never
+     * carries the nausea of a burnt brew.
      */
-    fun createVessel(preset: VesselPreset): ItemStack {
+    fun createEmptyVessel(preset: VesselPreset): ItemStack {
+        val item = ItemStack(Material.GLASS_BOTTLE)
+        val meta = requireNotNull(item.itemMeta) {
+            "a glass bottle must carry item metadata"
+        }
+        meta.displayName(messages.render(preset.displayName))
+        meta.lore(
+            listOf(
+                messages.get(
+                    "item.lore.empty",
+                    Placeholder.unparsed("capacity", preset.maxSips.toString())
+                ),
+                messages.render("<gray>${SensoryCues.pips(0, preset.maxSips)}")
+            )
+        )
         val payload = BrewPayload(
             BrewPayload.CURRENT_VERSION,
             null,
@@ -142,10 +173,18 @@ class BeverageFactory(messages: MessageConfig) {
             mapOf(
                 BrewPayload.EXT_VESSEL_ID to preset.id,
                 BrewPayload.EXT_SIPS_LEFT to 0,
-                BrewPayload.EXT_SIPS_TOTAL to 0
+                BrewPayload.EXT_SIPS_TOTAL to preset.maxSips
             )
         )
-        return createDrink(payload, null, PortionState(preset.id, 0, 0, emptyMap()), null, preset)
+        meta.persistentDataContainer.set(
+            payloadKey,
+            PersistentDataType.STRING,
+            payload.toJson()
+        )
+        item.itemMeta = meta
+        // Vessels of different sip states must never end up in one stack.
+        item.setData(DataComponentTypes.MAX_STACK_SIZE, 1)
+        return item
     }
 
     /**
@@ -163,27 +202,17 @@ class BeverageFactory(messages: MessageConfig) {
     /**
      * The portion state of an item, or null when the item carries no payload.
      *
-     * @param item            item that carries the payload
-     * @param knownVesselIds  ids of the vessels the server has loaded
+     * @param item       item that carries the payload
+     * @param capacities capacity of every loaded vessel, by id
      */
-    fun portionOf(item: ItemStack, knownVesselIds: Set<String>): PortionState? {
+    fun portionOf(item: ItemStack, capacities: Map<String, Int>): PortionState? {
         val payload = payloadOf(item) ?: return null
-        val state = PortionState.resolve(payload, knownVesselIds)
+        val state = PortionState.resolve(payload, capacities)
         if (state.baseDurationTicks.isNotEmpty()) {
             return state
         }
         val meta = item.itemMeta as? PotionMeta ?: return state
-        val durations = LinkedHashMap<String, Int>()
-        for (effect in meta.customEffects) {
-            durations[effect.type.key.key.uppercase(Locale.ROOT)] = effect.duration
-        }
-        val uniform = payload.baseDurationNumber()
-        val base = if (uniform != null && durations.isNotEmpty()) {
-            durations.keys.associateWith { uniform }
-        } else {
-            durations
-        }
-        return state.copy(baseDurationTicks = base)
+        return state.copy(baseDurationTicks = durationsOf(meta))
     }
 
     /**
@@ -261,8 +290,8 @@ class BeverageFactory(messages: MessageConfig) {
     }
 
     /**
-     * The name of a drink: the vessel that holds it, the recipe it was brewed
-     * from, or the id of the recipe as a last resort.
+     * The name of a drink: the vessel that holds it and the recipe it was
+     * brewed from, or the id of the recipe as a last resort.
      */
     private fun displayNameOf(
         payload: BrewPayload,
@@ -270,17 +299,26 @@ class BeverageFactory(messages: MessageConfig) {
         recipe: Recipe?,
         vessel: VesselPreset?
     ): Component {
-        val source = vessel?.displayName ?: recipe?.displayName ?: payload.recipeId ?: return Component.empty()
-        val name = messages.render(source)
-        return if (tier == QualityTier.ARTISAN && payload.potencyBonus() != null) {
-            messages.get("item.precision-prefix").append(name)
+        val brew = recipe?.displayName?.let { messages.render(it) }
+            ?: payload.recipeId?.let { Component.text(it) }
+            ?: return Component.empty()
+        val base = if (vessel != null) {
+            messages.render(vessel.displayName).append(Component.text(" • ")).append(brew)
         } else {
-            name
+            brew
+        }
+        return if (tier == QualityTier.ARTISAN && payload.potencyBonus() != null) {
+            messages.get("item.precision-prefix").append(base)
+        } else {
+            base
         }
     }
 
     /**
-     * The lore of a drink, with the pip line of a divided drink at the end.
+     * The lore of a drink, with the pip line of the drink at the end.
+     *
+     * The pip line is always there: one pip per slot, a filled pip for every
+     * dose that is present and an empty pip for every slot that is free.
      */
     private fun loreOf(
         payload: BrewPayload,
@@ -299,9 +337,7 @@ class BeverageFactory(messages: MessageConfig) {
             payload.brewerName ?: "",
             payload.potencyBonus() != null
         ).toMutableList()
-        if (portion.divided) {
-            lines.add(messages.render("<gray>${SensoryCues.pips(portion.sipsLeft, portion.sipsTotal)}"))
-        }
+        lines.add(messages.render("<gray>${SensoryCues.pips(portion.sipsLeft, portion.sipsTotal)}"))
         return lines
     }
 
@@ -336,36 +372,35 @@ class BeverageFactory(messages: MessageConfig) {
     /**
      * Apply the effects of a drink.
      *
-     * A divided drink carries the per-sip duration of every effect, an
-     * undivided drink carries the duration of the recipe.
+     * A sip is one full dose, so the duration of every effect is the duration
+     * of the recipe, never a share of it. The effects are always built from
+     * the recipe of the brew, so a rebuilt drink never carries an effect of
+     * the brew it replaces. When the recipe is gone, the stored duration keeps
+     * the drink usable.
      */
-    private fun applyPortionEffects(
+    private fun applyEffectsOfDrink(
         meta: PotionMeta,
         payload: BrewPayload,
         tier: QualityTier?,
         portion: PortionState,
         recipe: Recipe?
     ) {
+        meta.clearCustomEffects()
         if (tier == null) {
             // An empty vessel carries no brew, so it carries no effect either.
-            meta.clearCustomEffects()
             return
         }
-        if (!portion.divided) {
+        if (recipe != null) {
             applyEffects(meta, recipe, tier, payload.potencyBonus() ?: 1.0)
             return
         }
-        meta.clearCustomEffects()
         for ((type, baseTicks) in portion.baseDurationTicks) {
             val effectType = PotionEffectSpec.resolveType(type) ?: continue
-            val amplifier = recipe?.effects
-                ?.firstOrNull { it.type.equals(type, ignoreCase = true) }
-                ?.amplifier ?: 0
             meta.addCustomEffect(
                 PotionEffect(
                     effectType,
-                    SipEngine.perSipTicks(baseTicks, portion.sipsTotal),
-                    amplifier,
+                    maxOf(1, SipEngine.doseTicks(baseTicks)),
+                    0,
                     AMBIENT,
                     PARTICLES,
                     ICON
@@ -376,10 +411,21 @@ class BeverageFactory(messages: MessageConfig) {
     }
 
     /**
+     * The durations of the effects an item carries, per effect type.
+     */
+    private fun durationsOf(meta: PotionMeta): Map<String, Int> {
+        val durations = LinkedHashMap<String, Int>()
+        for (effect in meta.customEffects) {
+            durations[effect.type.key.key.uppercase(Locale.ROOT)] = effect.duration
+        }
+        return durations
+    }
+
+    /**
      * The payload of a drink with the portion state written into it.
      *
-     * The other extension entries, the batch index and the potency bonus, stay
-     * untouched.
+     * The sip entries are always written, so every brew knows how many doses
+     * it holds. The batch index and the potency bonus stay untouched.
      */
     private fun payloadWithPortion(payload: BrewPayload, portion: PortionState): BrewPayload {
         val ext = LinkedHashMap<String, Any>(payload.ext.orEmpty())
@@ -388,13 +434,7 @@ class BeverageFactory(messages: MessageConfig) {
         } else {
             ext.remove(BrewPayload.EXT_VESSEL_ID)
         }
-        if (portion.divided || portion.vesselId != null) {
-            ext.putAll(portionEntries(portion))
-        } else {
-            ext.remove(BrewPayload.EXT_SIPS_LEFT)
-            ext.remove(BrewPayload.EXT_SIPS_TOTAL)
-            ext.remove(BrewPayload.EXT_BASE_DURATION_TICKS)
-        }
+        ext.putAll(portionEntries(portion))
         return payload.copy(ext = ext)
     }
 

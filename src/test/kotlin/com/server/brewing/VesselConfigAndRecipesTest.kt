@@ -4,6 +4,7 @@ import com.server.brewing.config.PortionState
 import com.server.brewing.engine.QualityTier
 import io.papermc.paper.datacomponent.DataComponentTypes
 import java.io.File
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Material
 import org.bukkit.NamespacedKey
 import org.bukkit.inventory.ItemStack
@@ -119,11 +120,20 @@ class VesselConfigAndRecipesTest : PluginTestBase() {
     }
 
     @Test
-    fun theEmptyVesselOfARecipeIsAPotion() {
+    fun theEmptyVesselOfARecipeIsAGlassBottle() {
         val item = vessel()
 
-        assertEquals(Material.POTION, item.type)
+        assertEquals(Material.GLASS_BOTTLE, item.type)
         assertEquals("carafe", plugin.beverages().payloadOf(item)?.vesselId())
+        assertEquals(0, plugin.beverages().payloadOf(item)?.sipsLeft())
+    }
+
+    @Test
+    fun theEmptyVesselShowsItsCapacity() {
+        val lore = requireNotNull(vessel().itemMeta?.lore())
+            .map { PlainTextComponentSerializer.plainText().serialize(it) }
+
+        assertEquals("○ ○ ○", lore.last())
     }
 
     /**
@@ -150,7 +160,7 @@ class VesselConfigAndRecipesTest : PluginTestBase() {
 
         val prereq = shapeless.choiceList
             .mapNotNull { itemOf(it) }
-            .firstOrNull { it.type == Material.POTION }
+            .firstOrNull()
         assertNotNull(prereq, "the recipe asks for no vessel: ${shapeless.choiceList}")
         val payload = plugin.beverages().payloadOf(requireNotNull(prereq))
         assertEquals("carafe", payload?.vesselId())
@@ -164,7 +174,7 @@ class VesselConfigAndRecipesTest : PluginTestBase() {
         val prereq = requireNotNull(
             shapeless.choiceList
                 .mapNotNull { itemOf(it) }
-                .firstOrNull { it.type == Material.POTION }
+                .firstOrNull()
         )
 
         assertFalse(prereq.isSimilar(ItemStack(Material.GLASS_BOTTLE)))
@@ -189,7 +199,7 @@ class VesselConfigAndRecipesTest : PluginTestBase() {
         val filledCarafe = plugin.beverages().createDrink(
             payload,
             QualityTier.ARTISAN,
-            PortionState("carafe", 2, 2, mapOf("REGENERATION" to 1200)),
+            PortionState("carafe", 2, 3, mapOf("REGENERATION" to 1200)),
             plugin.recipes().byId("honey_sweet_tea"),
             preset
         )
@@ -199,7 +209,7 @@ class VesselConfigAndRecipesTest : PluginTestBase() {
         val prereq = requireNotNull(
             shapeless.choiceList
                 .mapNotNull { itemOf(it) }
-                .firstOrNull { it.type == Material.POTION }
+                .firstOrNull()
         )
 
         assertFalse(prereq.isSimilar(filledCarafe))

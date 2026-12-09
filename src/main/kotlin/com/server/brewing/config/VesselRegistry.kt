@@ -83,12 +83,28 @@ class VesselRegistry(private val beverages: BeverageFactory) {
     }
 
     /**
-     * The empty vessel of a preset: a potion with no effect at all.
+     * The empty vessel of a preset: a glass bottle that carries the id of the
+     * vessel and the capacity of its preset.
      *
      * The vessel never carries a tier, so it never carries the nausea of a
      * burnt brew.
      */
-    fun createEmptyVessel(preset: VesselPreset): ItemStack = beverages.createVessel(preset)
+    fun createEmptyVessel(preset: VesselPreset): ItemStack = beverages.createEmptyVessel(preset)
+
+    /**
+     * True when the item is a vessel of a loaded preset.
+     *
+     * @param item item that may carry a vessel
+     */
+    fun isVessel(item: ItemStack): Boolean {
+        val id = beverages.payloadOf(item)?.vesselId() ?: return false
+        return byId(id) != null
+    }
+
+    /**
+     * The capacity of every loaded vessel: the number of pip slots it shows.
+     */
+    fun capacities(): Map<String, Int> = presets.values.associate { it.id to it.maxSips }
 
     /**
      * Drops every preset whose prerequisite was itself dropped.

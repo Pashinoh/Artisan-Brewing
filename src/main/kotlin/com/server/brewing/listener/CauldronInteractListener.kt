@@ -55,6 +55,16 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
         }
         val player = event.player
 
+        if (event.hand == EquipmentSlot.HAND &&
+            plugin.vessels().isVessel(player.inventory.itemInMainHand)
+        ) {
+            // A vessel is a container: it never scoops the water of a cauldron
+            // and it never harvests a brew.
+            event.isCancelled = true
+            feedback(player, "feedback.vessel-blocked")
+            return
+        }
+
         if (event.hand == EquipmentSlot.OFF_HAND) {
             // The off hand never feeds the machine. Cancelling it keeps vanilla
             // from scooping or refilling with the off hand item.

@@ -47,7 +47,7 @@ class BeverageFactoryTest {
     }
 
     @Test
-    fun aDividedDrinkCarriesThePerSipDurationOfEveryEffect() {
+    fun aDividedDrinkCarriesTheWholeDoseOfEveryEffect() {
         val recipe = requireNotNull(plugin.recipes().byId("honey_sweet_tea"))
         val payload = requireNotNull(plugin.beverages().payloadOf(bottle()))
         val portion = PortionState(null, 2, 4, mapOf("REGENERATION" to 1200, "RESISTANCE" to 1200))
@@ -58,8 +58,22 @@ class BeverageFactoryTest {
             .customEffects
         assertEquals(2, effects.size)
         for (effect in effects) {
-            assertEquals(300, effect.duration)
+            // A sip is one full dose, so the duration is never cut.
+            assertEquals(1200, effect.duration)
         }
+    }
+
+    @Test
+    fun aDrinkWithoutItsRecipeKeepsItsStoredDose() {
+        val payload = requireNotNull(plugin.beverages().payloadOf(bottle()))
+        val portion = PortionState(null, 1, 1, mapOf("SPEED" to 3000))
+
+        val orphan = plugin.beverages().createDrink(payload, QualityTier.ARTISAN, portion, null, null)
+
+        val effect = requireNotNull(orphan.itemMeta as? org.bukkit.inventory.meta.PotionMeta)
+            .customEffects
+            .first()
+        assertEquals(3000, effect.duration)
     }
 
     @Test
@@ -91,10 +105,19 @@ class BeverageFactoryTest {
     }
 
     @Test
+    fun aFreshBottleIsOneSipInOneSlot() {
+        val payload = requireNotNull(plugin.beverages().payloadOf(bottle()))
+
+        assertEquals(1, payload.sipsLeft())
+        assertEquals(1, payload.sipsTotal())
+    }
+
+    @Test
     fun anUndividedDrinkKeepsItsLore() {
         val plain = loreOf(bottle())
 
-        assertFalse(plain.any { it.contains("◉") || it.contains("○") })
+        // Every brewed item shows the pips, even a plain bottle.
+        assertEquals("◉", plain.last())
         assertTrue(plain.any { it.contains("Sweet and warm") })
         assertTrue(plain.any { it.contains("Campfire") })
         assertTrue(plain.any { it.contains(player.name) })
@@ -133,8 +156,38 @@ class BeverageFactoryTest {
         assertEquals("carafe", written.vesselId())
         assertEquals(2, written.sipsLeft())
         assertEquals(4, written.sipsTotal())
-        assertEquals(mapOf("REGENERATION" to 1200, "RESISTANCE" to 600), written.baseDurationByEffect())
+        // The drink carries the duration of the recipe, never a share of it.
+        assertEquals(1200, written.baseDurationNumber())
         assertEquals(1, written.batchIndex())
+    }
+
+    @Test
+    fun aFreshDrinkIsBuiltFromScratch() {
+        val recipe = requireNotNull(plugin.recipes().byId("honey_sweet_tea"))
+        val payload = requireNotNull(plugin.beverages().payloadOf(bottle()))
+        val portion = PortionState("carafe", 1, 3, mapOf("REGENERATION" to 1200))
+
+        val filled = plugin.beverages().createDrink(payload, QualityTier.ARTISAN, portion, recipe, null)
+        val meta = requireNotNull(filled.itemMeta as? org.bukkit.inventory.meta.PotionMeta)
+        meta.addCustomEffect(
+            org.bukkit.potion.PotionEffect(
+                org.bukkit.potion.PotionEffectType.SLOWNESS,
+                600,
+                0,
+                false,
+                true,
+                true
+            ),
+            true
+        )
+        filled.itemMeta = meta
+
+        val rebuilt = plugin.beverages().createDrink(payload, QualityTier.ARTISAN, portion, recipe, null)
+
+        val effects = requireNotNull(rebuilt.itemMeta as? org.bukkit.inventory.meta.PotionMeta)
+            .customEffects
+        assertEquals(2, effects.size)
+        assertTrue(effects.none { it.type == org.bukkit.potion.PotionEffectType.SLOWNESS })
     }
 
     private fun loreOf(item: org.bukkit.inventory.ItemStack): List<String> {

@@ -20,7 +20,7 @@ class BrewPayloadPortionTest {
     fun legacyPayloadReadsAsOneSipInAStandardBottle() {
         val payload = requireNotNull(BrewPayload.parse(legacyJson))
 
-        val portion = PortionState.resolve(payload, setOf("carafe"))
+        val portion = PortionState.resolve(payload, mapOf("carafe" to 3))
 
         assertNull(portion.vesselId)
         assertEquals(1, portion.sipsLeft)
@@ -31,7 +31,7 @@ class BrewPayloadPortionTest {
     fun unknownVesselFallsBackToTheStandardBottle() {
         val payload = requireNotNull(BrewPayload.parse(dividedJson))
 
-        val portion = PortionState.resolve(payload, setOf("travelers_flask"))
+        val portion = PortionState.resolve(payload, mapOf("travelers_flask" to 6))
 
         assertNull(portion.vesselId)
         assertEquals(1, portion.sipsLeft)
@@ -42,12 +42,22 @@ class BrewPayloadPortionTest {
     fun knownVesselKeepsItsSips() {
         val payload = requireNotNull(BrewPayload.parse(dividedJson))
 
-        val portion = PortionState.resolve(payload, setOf("carafe"))
+        val portion = PortionState.resolve(payload, mapOf("carafe" to 4))
 
         assertEquals("carafe", portion.vesselId)
         assertEquals(2, portion.sipsLeft)
         assertEquals(4, portion.sipsTotal)
         assertEquals(mapOf("SPEED" to 240, "REGENERATION" to 120), portion.baseDurationTicks)
+    }
+
+    @Test
+    fun theSlotsOfAVesselAreItsCapacity() {
+        val payload = requireNotNull(BrewPayload.parse(dividedJson))
+
+        val portion = PortionState.resolve(payload, mapOf("carafe" to 3))
+
+        assertEquals(3, portion.sipsTotal)
+        assertEquals(2, portion.sipsLeft)
     }
 
     @Test
@@ -60,6 +70,6 @@ class BrewPayloadPortionTest {
 
         assertNull(payload.sipsLeft())
         assertEquals(4, payload.sipsTotal())
-        assertEquals(1, PortionState.resolve(payload, emptySet()).sipsLeft)
+        assertEquals(1, PortionState.resolve(payload, emptyMap()).sipsLeft)
     }
 }

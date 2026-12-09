@@ -4,6 +4,7 @@ import com.server.brewing.BrewingPlugin
 import com.server.brewing.config.BrewPayload
 import com.server.brewing.config.PortionState
 import com.server.brewing.config.VesselPreset
+import com.server.brewing.engine.QualityTier
 import com.server.brewing.engine.SensoryCues
 import com.server.brewing.engine.SipEngine
 import org.bukkit.Material
@@ -40,6 +41,17 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
         val main = player.inventory.itemInMainHand
         val off = player.inventory.itemInOffHand
 
+        // A vessel is a container: it never fills itself with the water of the
+        // world.
+        if (event.action == Action.RIGHT_CLICK_BLOCK && plugin.vessels().isVessel(main)) {
+            val block = event.clickedBlock
+            if (block != null && block.isLiquid) {
+                event.isCancelled = true
+                event.setUseInteractedBlock(Event.Result.DENY)
+                return
+            }
+        }
+
         val mainVessel = vesselOf(main)
         val offVessel = vesselOf(off)
         if (mainVessel == null && offVessel == null) {
@@ -52,16 +64,18 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
         val vesselPayload = plugin.beverages().payloadOf(vesselItem) ?: return
         val bottleItem = if (vesselInMain) off else main
 
-        val bottlePayload = plugin.beverages().payloadOf(bottleItem)
-        val hasBottle = (bottlePayload != null && bottlePayload.recipeId != null) ||
-            bottleItem.type == Material.GLASS_BOTTLE
-        // A vessel is a container, so it never interacts with the world, and
-        // the brewing station never sees the bottle of the other hand.
-        if (vesselInMain || hasBottle) {
-            event.setUseInteractedBlock(Event.Result.DENY)
-        }
+        // The other hand never carries a vessel into a transfer: a vessel is
+        // the container, never the bottle.
+        val bottleIsVessel = plugin.vessels().isVessel(bottleItem)
+        val bottlePayload = if (bottleIsVessel) null else plugin.beverages().payloadOf(bottleItem)
+        val brewedBottle = bottlePayload != null && bottlePayload.recipeId != null
+        // Only a plain bottle takes a decant: a vessel is a container, never a
+        // bottle.
+        val plainBottle = bottleItem.type == Material.GLASS_BOTTLE && !bottleIsVessel
 
-        if (bottlePayload != null && bottlePayload.recipeId != null) {
+        if (brewedBottle) {
+            // The brewing station never sees the bottle of the other hand.
+            event.setUseInteractedBlock(Event.Result.DENY)
             pour(
                 player,
                 event,
@@ -74,7 +88,8 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
             )
             return
         }
-        if (bottleItem.type == Material.GLASS_BOTTLE) {
+        if (plainBottle) {
+            event.setUseInteractedBlock(Event.Result.DENY)
             decant(player, event, preset, vesselItem, vesselPayload, bottleItem, vesselInMain)
         }
     }
@@ -101,16 +116,16 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
         bottlePayload: BrewPayload,
         vesselInMain: Boolean
     ) {
-        val vesselPortion = plugin.beverages().portionOf(vesselItem, plugin.vessels().ids())
-            ?: return
-        val bottlePortion = plugin.beverages().portionOf(bottleItem, plugin.vessels().ids())
-            ?: return
+        val capacities = plugin.vessels().capacities()
+        val vesselPortion = plugin.beverages().portionOf(vesselItem, capacities) ?: return
+        val bottlePortion = plugin.beverages().portionOf(bottleItem, capacities) ?: return
         if (bottlePortion.sipsLeft < bottlePortion.sipsTotal) {
             // A bottle that is already partly drunk cannot be poured.
             refuse(player, "feedback.vessel-partial")
             return
         }
-        if (vesselPortion.sipsLeft > 0) {
+        val vesselEmpty = vesselPortion.sipsLeft <= 0
+        if (!vesselEmpty) {
             val sameRecipe = vesselPayload.recipeId == bottlePayload.recipeId
             val sameQuality = vesselPayload.quality == bottlePayload.quality
             if (!sameRecipe || !sameQuality) {
@@ -123,22 +138,20 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
             return
         }
 
-        val content = SipEngine.liquidDurations(
-            bottlePortion.baseDurationTicks,
-            bottlePortion.sipsTotal,
-            bottlePortion.sipsLeft
-        )
-        val poured = SipEngine.pour(
-            vesselPortion.baseDurationTicks,
-            vesselPortion.sipsTotal,
-            vesselPortion.sipsLeft,
-            content,
-            preset.sipsPerBottle
-        )
-        val portion = PortionState(preset.id, poured.sipsLeft, poured.sipsTotal, poured.base)
+        val poured = SipEngine.pour(vesselPortion.sipsLeft, preset.sipsPerBottle, preset.maxSips)
+        val payload = if (vesselEmpty) {
+            bottlePayload
+        } else {
+            blend(vesselPayload, bottlePayload, vesselPortion.sipsLeft, preset.sipsPerBottle)
+        }
+        val base = if (vesselEmpty) {
+            bottlePortion.baseDurationTicks
+        } else {
+            vesselPortion.baseDurationTicks
+        }
+        val portion = PortionState(preset.id, poured.sipsLeft, poured.sipsTotal, base)
         // The brew keeps its own payload, so the quality and the effects of the
         // bottle survive the pour.
-        val payload = if (vesselPortion.sipsLeft > 0) vesselPayload else bottlePayload
         val filled = plugin.beverages().createDrink(
             payload,
             payload.qualityTier(),
@@ -166,6 +179,32 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
     }
 
     /**
+     * The payload of a vessel after another bottle of the same brew was poured
+     * into it.
+     *
+     * The score of the vessel is the average of both scores, weighted by the
+     * doses, and the precision bonus follows the blended score.
+     */
+    private fun blend(
+        vessel: BrewPayload,
+        bottle: BrewPayload,
+        oldSips: Int,
+        addedSips: Int
+    ): BrewPayload {
+        val score = SipEngine.blendScore(vessel.score, oldSips, bottle.score, addedSips)
+        val config = plugin.pluginConfig()
+        val precise = vessel.qualityTier() == QualityTier.ARTISAN &&
+            score >= config.highPrecisionThreshold
+        val ext = LinkedHashMap<String, Any>(vessel.ext.orEmpty())
+        if (precise) {
+            ext[BrewPayload.EXT_POTENCY_BONUS] = config.highPrecisionDurationMultiplier
+        } else {
+            ext.remove(BrewPayload.EXT_POTENCY_BONUS)
+        }
+        return vessel.copy(score = score, ext = ext)
+    }
+
+    /**
      * Decants sips from the vessel of the other hand into an empty bottle.
      */
     private fun decant(
@@ -177,22 +216,18 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
         bottleItem: ItemStack,
         vesselInMain: Boolean
     ) {
-        val portion = plugin.beverages().portionOf(vesselItem, plugin.vessels().ids()) ?: return
+        val portion = plugin.beverages().portionOf(vesselItem, plugin.vessels().capacities()) ?: return
         if (portion.sipsLeft <= 0) {
             // An empty vessel stays empty.
             return
         }
-        val decant = SipEngine.decant(
-            portion.baseDurationTicks,
-            portion.sipsTotal,
-            portion.sipsLeft,
-            preset.sipsPerBottle
-        )
-        if (decant.bottleSips <= 0) {
+        val decant = SipEngine.decant(portion.sipsLeft, preset.sipsPerBottle)
+        if (decant.movedSips <= 0) {
             return
         }
-        val bottlePortion = PortionState(null, decant.bottleSips, decant.bottleSips, decant.bottleBase)
         val recipe = plugin.recipes().byId(vesselPayload.recipeId)
+        // The bottle leaves as a full dose: a decant never cuts the power.
+        val bottlePortion = PortionState(null, 1, 1, portion.baseDurationTicks)
         val bottle = plugin.beverages().createDrink(
             vesselPayload,
             vesselPayload.qualityTier(),
@@ -200,13 +235,18 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
             recipe,
             null
         )
-        val vessel = plugin.beverages().createDrink(
-            vesselPayload,
-            vesselPayload.qualityTier(),
-            portion.copy(sipsLeft = decant.vesselSipsLeft),
-            recipe,
-            preset
-        )
+        val vessel = if (decant.vesselSipsLeft <= 0) {
+            // The vessel is empty again, so it becomes the empty vessel.
+            plugin.vessels().createEmptyVessel(preset)
+        } else {
+            plugin.beverages().createDrink(
+                vesselPayload,
+                vesselPayload.qualityTier(),
+                portion.copy(sipsLeft = decant.vesselSipsLeft),
+                recipe,
+                preset
+            )
+        }
         setItem(player, vesselInMain, vessel)
         // A stack of bottles loses exactly one bottle to the decant.
         val stack = bottleItem.clone()

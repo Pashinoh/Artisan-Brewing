@@ -24,7 +24,7 @@ class SipConsumeListener(private val plugin: BrewingPlugin) : Listener {
         val player = event.player
         val item = event.item
         val payload = plugin.beverages().payloadOf(item) ?: return
-        val portion = plugin.beverages().portionOf(item, plugin.vessels().ids())
+        val portion = plugin.beverages().portionOf(item, plugin.vessels().capacities())
         if (payload.recipeId == null || portion == null || portion.sipsLeft <= 0) {
             // An empty vessel is not a drink, so it is refused instead of drunk.
             event.isCancelled = true
@@ -43,6 +43,8 @@ class SipConsumeListener(private val plugin: BrewingPlugin) : Listener {
         val tier = payload.qualityTier()
 
         val replacement = if (portion.sipsLeft > 1) {
+            // The drink is built again, so the item never keeps the state of
+            // the one it replaces.
             plugin.beverages().createDrink(
                 payload,
                 tier,
@@ -51,6 +53,7 @@ class SipConsumeListener(private val plugin: BrewingPlugin) : Listener {
                 vessel
             )
         } else if (vessel != null) {
+            // The last sip leaves the empty vessel behind.
             plugin.vessels().createEmptyVessel(vessel)
         } else {
             ItemStack(Material.GLASS_BOTTLE)

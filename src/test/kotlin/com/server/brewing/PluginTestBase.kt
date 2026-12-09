@@ -67,5 +67,5 @@ abstract class PluginTestBase {
      * The portion state of an item.
      */
     protected fun portionOf(item: ItemStack): PortionState =
-        requireNotNull(plugin.beverages().portionOf(item, plugin.vessels().ids()))
+        requireNotNull(plugin.beverages().portionOf(item, plugin.vessels().capacities()))
 }

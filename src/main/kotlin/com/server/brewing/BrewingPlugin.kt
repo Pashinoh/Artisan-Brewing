@@ -357,7 +357,7 @@ open class BrewingPlugin : JavaPlugin() {
      */
     fun brewData(item: ItemStack): BrewData? {
         val payload = beverages.payloadOf(item) ?: return null
-        val portion = beverages.portionOf(item, vessels.ids()) ?: return null
+        val portion = beverages.portionOf(item, vessels.capacities()) ?: return null
         return BrewView.of(payload, portion)
     }
 

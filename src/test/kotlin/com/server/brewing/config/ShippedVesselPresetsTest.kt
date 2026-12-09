@@ -24,8 +24,8 @@ class ShippedVesselPresetsTest {
     fun theCarafeIsShipped() {
         val preset = requireNotNull(loadShipped().byId("carafe"))
 
-        assertEquals(4, preset.maxSips)
-        assertEquals(2, preset.sipsPerBottle)
+        assertEquals(3, preset.maxSips)
+        assertEquals(1, preset.sipsPerBottle)
         assertEquals(3, preset.ingredients.size)
         assertTrue(
             preset.ingredients.all { it is VesselIngredient.Material },
@@ -38,7 +38,7 @@ class ShippedVesselPresetsTest {
         val preset = requireNotNull(loadShipped().byId("travelers_flask"))
 
         assertEquals(6, preset.maxSips)
-        assertEquals(2, preset.sipsPerBottle)
+        assertEquals(1, preset.sipsPerBottle)
         assertEquals(4, preset.ingredients.size)
         assertEquals(VesselIngredient.Vessel("carafe"), preset.ingredients.first())
     }

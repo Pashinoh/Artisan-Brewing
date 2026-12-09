@@ -11,12 +11,12 @@
 vessels:
   - id: carafe
     display_name: "<#C8B89A>Carafe"
-    max_sips: 4
-    sips_per_bottle: 2
+    max_sips: 3
+    sips_per_bottle: 1
     ingredients: [GLASS, BRICK, HONEYCOMB]
 
   - id: travelers_flask
     display_name: "<#9FD8C8>Traveler's Flask"
     max_sips: 6
-    sips_per_bottle: 2
+    sips_per_bottle: 1
     ingredients: [vessel:carafe, LEATHER, COPPER_INGOT, AMETHYST_SHARD]
