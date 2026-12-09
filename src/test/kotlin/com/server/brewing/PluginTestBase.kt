@@ -3,7 +3,11 @@ package com.server.brewing
 import com.server.brewing.config.PortionState
 import com.server.brewing.engine.HeatSource
 import com.server.brewing.engine.QualityTier
+import org.bukkit.FluidCollisionMode
+import org.bukkit.block.Block
+import org.bukkit.block.BlockFace
 import org.bukkit.inventory.ItemStack
+import org.bukkit.util.RayTraceResult
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.mockbukkit.mockbukkit.MockBukkit
@@ -18,14 +22,15 @@ abstract class PluginTestBase {
 
     protected lateinit var server: ServerMock
     protected lateinit var plugin: BrewingPlugin
-    protected lateinit var player: PlayerMock
+    protected lateinit var player: RayTracePlayerMock
     protected lateinit var world: WorldMock
 
     @BeforeEach
     fun startServer() {
         server = MockBukkit.mock()
         plugin = MockBukkit.load(BrewingPlugin::class.java)
-        player = server.addPlayer()
+        player = RayTracePlayerMock(server, "Player")
+        server.addPlayer(player)
         world = server.addSimpleWorld("world")
     }
 
@@ -68,4 +73,24 @@ abstract class PluginTestBase {
      */
     protected fun portionOf(item: ItemStack): PortionState =
         requireNotNull(plugin.beverages().portionOf(item, plugin.vessels().capacities()))
+}
+
+/**
+ * A player whose ray trace can be aimed, so that the water guard of the
+ * vessels can be tested.
+ */
+class RayTracePlayerMock(server: ServerMock, name: String) : PlayerMock(server, name) {
+
+    /**
+     * The block the ray trace hits, or null when the trace hits nothing.
+     */
+    var tracedBlock: Block? = null
+
+    override fun rayTraceBlocks(
+        maxDistance: Double,
+        fluidCollisionMode: FluidCollisionMode
+    ): RayTraceResult? {
+        val block = tracedBlock ?: return null
+        return RayTraceResult(block.location.toVector(), block, BlockFace.SOUTH)
+    }
 }

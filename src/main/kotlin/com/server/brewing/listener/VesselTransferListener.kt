@@ -7,8 +7,10 @@ import com.server.brewing.config.VesselPreset
 import com.server.brewing.engine.QualityTier
 import com.server.brewing.engine.SensoryCues
 import com.server.brewing.engine.SipEngine
+import org.bukkit.FluidCollisionMode
 import org.bukkit.Material
 import org.bukkit.Sound
+import org.bukkit.block.data.Waterlogged
 import org.bukkit.entity.Player
 import org.bukkit.event.Event
 import org.bukkit.event.EventHandler
@@ -31,9 +33,6 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     fun onInteract(event: PlayerInteractEvent) {
-        if (event.hand != EquipmentSlot.HAND) {
-            return
-        }
         if (event.action != Action.RIGHT_CLICK_AIR && event.action != Action.RIGHT_CLICK_BLOCK) {
             return
         }
@@ -41,15 +40,20 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
         val main = player.inventory.itemInMainHand
         val off = player.inventory.itemInOffHand
 
-        // A vessel is a container: it never fills itself with the water of the
-        // world.
-        if (event.action == Action.RIGHT_CLICK_BLOCK && plugin.vessels().isVessel(main)) {
-            val block = event.clickedBlock
-            if (block != null && block.isLiquid) {
-                event.isCancelled = true
-                event.setUseInteractedBlock(Event.Result.DENY)
-                return
-            }
+        // A vessel is a container: it never scoops the water of the world. The
+        // guard answers both hands, so vanilla never turns the vessel into a
+        // plain water bottle.
+        if ((plugin.vessels().isVessel(main) || plugin.vessels().isVessel(off)) &&
+            reachesWater(player)
+        ) {
+            deny(event)
+            return
+        }
+
+        // One click is one transfer: the event of the off hand never moves
+        // liquid.
+        if (event.hand != EquipmentSlot.HAND) {
+            return
         }
 
         val mainVessel = vesselOf(main)
@@ -74,8 +78,6 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
         val plainBottle = bottleItem.type == Material.GLASS_BOTTLE && !bottleIsVessel
 
         if (brewedBottle) {
-            // The brewing station never sees the bottle of the other hand.
-            event.setUseInteractedBlock(Event.Result.DENY)
             pour(
                 player,
                 event,
@@ -89,9 +91,30 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
             return
         }
         if (plainBottle) {
-            event.setUseInteractedBlock(Event.Result.DENY)
-            decant(player, event, preset, vesselItem, vesselPayload, bottleItem, vesselInMain)
+            val portion = plugin.beverages()
+                .portionOf(vesselItem, plugin.vessels().capacities())
+                ?: return
+            if (portion.sipsLeft <= 0) {
+                // Both hands hold an empty container: nothing moves and nothing
+                // is said.
+                return
+            }
+            decant(player, event, preset, vesselItem, vesselPayload, bottleItem, vesselInMain, portion)
         }
+    }
+
+    /**
+     * True when the player looks at water within reach.
+     */
+    private fun reachesWater(player: Player): Boolean {
+        val hit = player.rayTraceBlocks(RAY_TRACE_DISTANCE, FluidCollisionMode.SOURCE_ONLY)
+            ?: return false
+        val block = hit.hitBlock ?: return false
+        if (block.type == Material.WATER) {
+            return true
+        }
+        val data = block.blockData
+        return data is Waterlogged && data.isWaterlogged
     }
 
     /**
@@ -121,7 +144,7 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
         val bottlePortion = plugin.beverages().portionOf(bottleItem, capacities) ?: return
         if (bottlePortion.sipsLeft < bottlePortion.sipsTotal) {
             // A bottle that is already partly drunk cannot be poured.
-            refuse(player, "feedback.vessel-partial")
+            refuse(player, event, "feedback.vessel-partial")
             return
         }
         val vesselEmpty = vesselPortion.sipsLeft <= 0
@@ -129,12 +152,12 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
             val sameRecipe = vesselPayload.recipeId == bottlePayload.recipeId
             val sameQuality = vesselPayload.quality == bottlePayload.quality
             if (!sameRecipe || !sameQuality) {
-                refuse(player, "feedback.vessel-mixed")
+                refuse(player, event, "feedback.vessel-mixed")
                 return
             }
         }
         if (vesselPortion.sipsLeft + preset.sipsPerBottle > preset.maxSips) {
-            refuse(player, "feedback.vessel-full")
+            refuse(player, event, "feedback.vessel-full")
             return
         }
 
@@ -175,6 +198,7 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
             SensoryCues.SPLASH_VOLUME,
             SensoryCues.SPLASH_PITCH_BASE
         )
+        // The brewing station never sees the bottle of the other hand.
         event.setUseInteractedBlock(Event.Result.DENY)
     }
 
@@ -214,13 +238,9 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
         vesselItem: ItemStack,
         vesselPayload: BrewPayload,
         bottleItem: ItemStack,
-        vesselInMain: Boolean
+        vesselInMain: Boolean,
+        portion: PortionState
     ) {
-        val portion = plugin.beverages().portionOf(vesselItem, plugin.vessels().capacities()) ?: return
-        if (portion.sipsLeft <= 0) {
-            // An empty vessel stays empty.
-            return
-        }
         val decant = SipEngine.decant(portion.sipsLeft, preset.sipsPerBottle)
         if (decant.movedSips <= 0) {
             return
@@ -288,9 +308,27 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
 
     /**
      * Shows a refusal in the Action Bar and holds it there.
+     *
+     * The interaction is cancelled, so the player does not start drinking the
+     * bottle that was refused.
      */
-    private fun refuse(player: Player, key: String) {
+    private fun refuse(player: Player, event: PlayerInteractEvent, key: String) {
+        deny(event)
         plugin.messages().actionBar(player, key)
         plugin.visualTask().holdHud(player)
+    }
+
+    /**
+     * Cancels an interaction and denies the use of the item and of the block.
+     */
+    private fun deny(event: PlayerInteractEvent) {
+        event.isCancelled = true
+        event.setUseItemInHand(Event.Result.DENY)
+        event.setUseInteractedBlock(Event.Result.DENY)
+    }
+
+    companion object {
+        /** How far the player looks for water before a vessel is used. */
+        private const val RAY_TRACE_DISTANCE = 5.0
     }
 }

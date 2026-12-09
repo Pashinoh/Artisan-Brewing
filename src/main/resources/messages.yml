@@ -16,7 +16,7 @@ feedback:
   vessel-mixed: "<red>This vessel already holds a different brew."
   vessel-empty: "<red>This vessel is empty."
   vessel-partial: "<red>This bottle is already partly drunk."
-  vessel-blocked: "<red>A vessel cannot be used here."
+  vessel-blocked: "<red>Bottle the brew first, then pour it into a vessel."
 
 aroma:
   hint: "<gray>Aroma of <recipe> <dark_gray>• <gray><tier> <dark_gray>• <gray><heat>"

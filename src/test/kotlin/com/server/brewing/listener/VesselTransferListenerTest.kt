@@ -8,6 +8,7 @@ import com.server.brewing.engine.QualityTier
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Material
 import org.bukkit.block.BlockFace
+import org.bukkit.block.data.Waterlogged
 import org.bukkit.event.Event
 import org.bukkit.event.block.Action
 import org.bukkit.event.player.PlayerInteractEvent
@@ -16,6 +17,7 @@ import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.meta.PotionMeta
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -237,18 +239,98 @@ class VesselTransferListenerTest : PluginTestBase() {
 
         assertTrue(plugin.sessions().all().isEmpty())
         // The station answered with its own refusal.
-        assertNotNull(player.nextActionBar())
+        val bar = requireNotNull(player.nextActionBar())
+        val plain = PlainTextComponentSerializer.plainText().serialize(bar)
+        assertTrue(plain.contains("Bottle the brew first"), plain)
     }
 
     @Test
     fun aVesselNeverFillsItselfWithWater() {
-        world.getBlockAt(0, 64, 0).type = Material.WATER
+        val water = world.getBlockAt(0, 64, 0)
+        water.type = Material.WATER
+        player.tracedBlock = water
         player.inventory.setItemInMainHand(vessel())
 
         val event = interact()
         server.pluginManager.callEvent(event)
 
         assertEquals(Event.Result.DENY, event.useInteractedBlock())
+        assertEquals(Event.Result.DENY, event.useItemInHand())
+    }
+
+    @Test
+    fun aVesselNeverFillsItselfWithAWaterloggedBlock() {
+        val block = world.getBlockAt(0, 64, 0)
+        block.type = Material.OAK_STAIRS
+        val data = requireNotNull(block.blockData as? Waterlogged)
+        data.setWaterlogged(true)
+        block.blockData = data
+        player.tracedBlock = block
+        player.inventory.setItemInMainHand(vessel())
+
+        val event = interact()
+        server.pluginManager.callEvent(event)
+
+        assertEquals(Event.Result.DENY, event.useInteractedBlock())
+    }
+
+    @Test
+    fun aRefusedPourCancelsTheInteraction() {
+        player.inventory.setItemInMainHand(vessel())
+        repeat(3) { pour() }
+        player.inventory.setItemInOffHand(bottle())
+
+        val event = interact()
+        server.pluginManager.callEvent(event)
+
+        // The player does not start drinking the bottle that was refused.
+        assertEquals(Event.Result.DENY, event.useItemInHand())
+        assertEquals(3, portionOf(player.inventory.itemInMainHand).sipsLeft)
+    }
+
+    @Test
+    fun aRefusedDecantCancelsTheInteraction() {
+        player.inventory.setItemInMainHand(vessel())
+        pour()
+        player.inventory.setItemInOffHand(bottle("ember_tonic"))
+
+        val event = interact()
+        server.pluginManager.callEvent(event)
+
+        assertEquals(Event.Result.DENY, event.useItemInHand())
+        assertEquals(1, portionOf(player.inventory.itemInMainHand).sipsLeft)
+    }
+
+    @Test
+    fun twoEmptyContainersDoNothingAndSayNothing() {
+        player.inventory.setItemInMainHand(vessel())
+        player.inventory.setItemInOffHand(ItemStack(Material.GLASS_BOTTLE))
+
+        val event = interact()
+        server.pluginManager.callEvent(event)
+
+        assertNotEquals(Event.Result.DENY, event.useInteractedBlock())
+        assertNull(player.nextActionBar())
+        assertEquals(0, portionOf(player.inventory.itemInMainHand).sipsLeft)
+    }
+
+    @Test
+    fun theOffHandNeverMovesLiquid() {
+        player.inventory.setItemInMainHand(vessel())
+        player.inventory.setItemInOffHand(bottle())
+
+        val event = PlayerInteractEvent(
+            player,
+            Action.RIGHT_CLICK_BLOCK,
+            player.inventory.itemInMainHand,
+            world.getBlockAt(0, 64, 0),
+            BlockFace.SELF,
+            EquipmentSlot.OFF_HAND
+        )
+        server.pluginManager.callEvent(event)
+
+        assertEquals(0, portionOf(player.inventory.itemInMainHand).sipsLeft)
+        assertEquals(Material.POTION, player.inventory.itemInOffHand.type)
     }
 
     @Test
