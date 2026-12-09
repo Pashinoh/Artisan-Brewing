@@ -275,6 +275,20 @@ class VesselTransferListenerTest : PluginTestBase() {
     }
 
     @Test
+    fun aVesselInTheOffHandNeverFillsItselfWithWater() {
+        val water = world.getBlockAt(0, 64, 0)
+        water.type = Material.WATER
+        player.tracedBlock = water
+        player.inventory.setItemInOffHand(vessel())
+
+        val event = interact()
+        server.pluginManager.callEvent(event)
+
+        assertEquals(Event.Result.DENY, event.useInteractedBlock())
+        assertEquals(Event.Result.DENY, event.useItemInHand())
+    }
+
+    @Test
     fun aRefusedPourCancelsTheInteraction() {
         player.inventory.setItemInMainHand(vessel())
         repeat(3) { pour() }
