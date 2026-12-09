@@ -1,0 +1,36 @@
+# Proposal
+
+## Why
+
+A brewed bottle today is a single dose: drinking it ends the brew, there is no way to look at a bottle before committing to it, no way to carry a brew on a journey, and no way for another plugin to read a brew without reaching into the internals of this plugin. v0.8.5 turns the bottle into a portion, lets a vessel decide how large a portion is, adds a way to smell a brew instead of drinking it, and opens the first public API surface.
+
+## What Changes
+
+- **Multi-sip drinks.** The payload extension object gains `vessel_id`, `sips_left`, `sips_total`, and `base_duration_ticks` (Decision D4). The effect time of a drink is divided among its sips, a share never falls below one second when the undivided effect is at least one second, and a drink never grants more effect time than it carried. The per-sip duration lives on the potion metadata with the visibility flags `ambient = false`, `particles = true`, `icon = true`, and the lore shows pips (`◉ ◉ ○ ○`) instead of seconds.
+- **Drinking one sip returns the vessel.** A `PlayerItemConsumeEvent` in either hand replaces the consumed item with the vessel that holds one sip less, and the last sip returns the empty vessel instead of a plain glass bottle, so a custom vessel is never lost to vanilla.
+- **Parametric vessels.** A new `vessels.yml` ships two presets, a carafe that holds four sips and a traveler's flask that holds six, each taking two sips from a bottle and craftable from configured materials. Filled and empty vessels never stack, and their crafting recipes are registered on enable and reload and unregistered on disable.
+- **Transfer by hand.** A bottle in the off hand is poured into the vessel in the main hand, and a filled vessel is decanted into an empty glass bottle in the off hand. Two brews never share a vessel, the cauldron harvest ratio stays one bottle per water level, and no liquid moves through a crafting grid.
+- **Diegetic aroma inspection.** Right-clicking an `ITEM_FRAME` or `GLOW_ITEM_FRAME` that holds a brewed drink releases two subtle wisps in the tint of the recipe, plays a quiet inhale, and shows a qualitative aroma hint on the Action Bar for 1.5 seconds. A sneaking player keeps the vanilla frame behavior.
+- **Public API foundation.** The package `com.server.brewing.api` gains a read-only `BrewData` view of a brew and a `BrewSippedEvent` that is published whenever a player consumes a sip.
+- **Payload compatibility.** The payload schema version stays `1` and `active-sessions.json` is untouched. A bottle from an earlier release without sip entries reads as one sip out of one, and an unknown or removed vessel falls back to a standard glass bottle with one sip (Decision D7).
+
+## Capabilities
+
+### New Capabilities
+
+- `brew-multi-sip`: how a brewed drink is portioned into sips, how the divided effect time is built and stored, how the remaining sips are shown, and what a sip consumption does to the item.
+- `brew-vessels`: the configurable vessel presets, their crafting recipes, the hand-driven pour and decant transfers, and the rules that keep two brews apart.
+- `brew-aroma-inspection`: how a framed drink answers a right click, what the aroma hint says, and when the frame keeps its vanilla behavior.
+- `brew-public-api`: the read-only view of a brew that other plugins can read, and the event that reports a sip.
+
+### Modified Capabilities
+
+- `brew-recipe-data-model`: the payload extension object carries the portion state of a drink, a payload without that state reads as one sip in a standard glass bottle, and an unknown vessel falls back to the standard glass bottle.
+
+## Impact
+
+- **Configuration**: a new `src/main/resources/vessels.yml` with the `carafe` and `travelers_flask` presets; `messages.yml` gains the transfer refusals and the aroma hint; `config.yml` is unchanged.
+- **Sources**: new `api/BrewData.kt`, `api/BrewSippedEvent.kt`, `engine/SipEngine.kt`, `config/VesselRegistry.kt`, `config/VesselPreset.kt`, `listener/SipConsumeListener.kt`, `listener/VesselTransferListener.kt`, and `listener/AromaInspectListener.kt`; `config/BrewPayload.kt`, `engine/BeverageFactory.kt`, `engine/SensoryCues.kt`, and `BrewingPlugin.kt` are extended.
+- **Tests**: new unit tests for `SipEngine`, `VesselRegistry`, the v0.8.5 payload parsing, and the shipped vessel presets; the existing suite keeps passing.
+- **Runtime**: no new dependency, no NMS, no deprecated Paper API, and the payload schema version stays `1`.
+- **Documentation**: `docs/DESIGN.md` and `README.md` describe the vessels file, the sip rules, and the aroma inspection.

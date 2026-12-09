@@ -27,6 +27,24 @@ data class BrewPayload(
         /** Supported payload schema version. */
         const val CURRENT_VERSION = 1
 
+        /** Extension entry that names the vessel holding the drink. */
+        const val EXT_VESSEL_ID = "vessel_id"
+
+        /** Extension entry that counts the sips still present. */
+        const val EXT_SIPS_LEFT = "sips_left"
+
+        /** Extension entry that counts the sips the drink was divided into. */
+        const val EXT_SIPS_TOTAL = "sips_total"
+
+        /** Extension entry that holds the undivided effect time of the drink. */
+        const val EXT_BASE_DURATION_TICKS = "base_duration_ticks"
+
+        /** Extension entry that holds the 1-based batch index of a bottle. */
+        const val EXT_BATCH_INDEX = "batch_index"
+
+        /** Extension entry that holds the duration multiplier of a high precision brew. */
+        const val EXT_POTENCY_BONUS = "potency_bonus"
+
         private val GSON: Gson = GsonBuilder().serializeNulls().create()
 
         /**
@@ -63,5 +81,69 @@ data class BrewPayload(
         } catch (e: IllegalArgumentException) {
             null
         }
+    }
+
+    /**
+     * The id of the vessel that holds the drink, or null when it is not in one.
+     */
+    fun vesselId(): String? {
+        val value = ext?.get(EXT_VESSEL_ID) as? String ?: return null
+        return value.trim().ifEmpty { null }
+    }
+
+    /**
+     * The sips still present, or null when the payload carries no sip count.
+     */
+    fun sipsLeft(): Int? = extensionNumber(EXT_SIPS_LEFT)?.toInt()
+
+    /**
+     * The number of sips the drink was divided into, or null.
+     */
+    fun sipsTotal(): Int? = extensionNumber(EXT_SIPS_TOTAL)?.toInt()
+
+    /**
+     * The undivided effect time of the drink when every effect lasts the same.
+     *
+     * The value is null when the payload stores a map instead, because only the
+     * drink itself knows which effects a single number belongs to.
+     */
+    fun baseDurationNumber(): Int? = extensionNumber(EXT_BASE_DURATION_TICKS)?.toInt()
+
+    /**
+     * The undivided effect time of every effect of the drink, or null when the
+     * payload stores a single number instead.
+     */
+    fun baseDurationByEffect(): Map<String, Int>? {
+        val entries = ext?.get(EXT_BASE_DURATION_TICKS) as? Map<*, *> ?: return null
+        val durations = LinkedHashMap<String, Int>()
+        for ((key, ticks) in entries) {
+            val name = key as? String ?: continue
+            val number = ticks as? Number ?: continue
+            durations[name] = number.toInt()
+        }
+        return durations
+    }
+
+    /**
+     * The duration multiplier of a high precision brew, or null.
+     */
+    fun potencyBonus(): Double? = extensionNumber(EXT_POTENCY_BONUS)
+
+    /**
+     * The 1-based batch index of the bottle, or null.
+     */
+    fun batchIndex(): Int? = extensionNumber(EXT_BATCH_INDEX)?.toInt()
+
+    /**
+     * A number of the extension object.
+     *
+     * The extension object is parsed into untyped values, so a number arrives
+     * as a double. A value that is not a number is treated as absent instead
+     * of breaking the item that carries it.
+     */
+    private fun extensionNumber(key: String): Double? = when (val value = ext?.get(key)) {
+        is Number -> value.toDouble()
+        is String -> value.trim().toDoubleOrNull()
+        else -> null
     }
 }

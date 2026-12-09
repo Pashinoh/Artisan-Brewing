@@ -38,18 +38,21 @@ thermal-extraction station.
 - **Support.** Full Paper 26+ support: releases 26.1 through 26.3 are covered by the automatic
   smoke test, and any newer 26.x release still loads with a warning.
 
-## v0.8.5 — *Sips, Scents & Vessels* `[Next]`
+## v0.8.5 — *Sips, Scents & Vessels* `[Beta]`
 
 A bottle becomes a portion, a portion can be smelled, and the vessel decides the portion.
 
 - **Multi-Sip.** `sips_left` and `sips_total` in the payload `ext`. Durations are scaled
   proportionally inside a fixed total of effect-seconds, so a four-sip bottle is four weaker sips and
-  never more power than one full bottle. The lore shows pips, never seconds.
-- **Aroma Inspection.** Right-clicking an `ITEM_FRAME` or `GLOW_ITEM_FRAME` shows the aroma of the
-  bottle it holds. Sneak-clicking places or rotates the frame without destroying it.
-- **Vessels.** A parametric `vessels.yml`: the Carafe holds four sips, the Traveler's Flask four to
-  six depending on the pour, and a vessel decants into a `GLASS_BOTTLE`. Two brews never mix in one
-  vessel.
+  never more power than one full bottle. The lore shows pips (`◉` for remaining, `○` for consumed),
+  never seconds.
+- **Aroma Inspection.** Right-clicking an `ITEM_FRAME` or `GLOW_ITEM_FRAME` that holds a brewed drink
+  releases two colored wisps, plays a quiet inhale, and shows a hint on the Action Bar for 1.5 seconds
+  (recipe name, tier, heat source). Sneak-clicking places or rotates the frame without destroying it.
+- **Vessels.** The shipped `vessels.yml` defines two presets: `carafe` (at most 4 sips, 2 sips per
+  poured bottle) and `travelers_flask` (at most 6 sips, 2 sips per poured bottle). Each has a crafting
+  recipe under `artisanbrewing:vessel_<id>`. Pouring and decanting are two-handed: vessel in main hand,
+  bottle in off hand. Different brews cannot mix in one vessel.
 
 ## v0.9.0 — *Terroir & Mortar* `[Planned]`
 

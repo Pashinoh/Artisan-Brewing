@@ -12,6 +12,11 @@ feedback:
   ruined-locked: "<red>This batch is spoiled. Empty the cauldron before adding more ingredients."
   burnt-locked: "<red>This brew burned through its window. Empty the cauldron before adding more ingredients."
   cauldron-limit: "<red>Active brewing cauldrons in this chunk already reached the limit of <white><limit>."
+  vessel-full: "<red>This vessel cannot take another bottle."
+  vessel-mixed: "<red>This vessel already holds a different brew."
+
+aroma:
+  hint: "<gray>Aroma of <recipe> <dark_gray>• <gray><tier> <dark_gray>• <gray><heat>"
 
 command:
   no-permission: "<red>You do not have permission to use this command."

@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.server"
-version = "0.8.0"
+version = "0.8.5-beta.1"
 
 base {
     archivesName.set("artisan-brewing")
@@ -30,6 +30,7 @@ dependencies {
     testImplementation("io.papermc.paper:paper-api:26.1.+")
     testImplementation(platform("org.junit:junit-bom:5.14.5"))
     testImplementation("org.junit.jupiter:junit-jupiter")
+    testImplementation("org.mockbukkit.mockbukkit:mockbukkit-v26.1.2:4.115.0")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

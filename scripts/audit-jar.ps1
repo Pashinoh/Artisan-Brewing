@@ -80,7 +80,7 @@ try {
     Write-Host "Plugin packages found:"
     foreach ($pkg in $PluginPackages) { Write-Host "  $pkg" }
     
-    $ResourceFiles = @("plugin.yml", "config.yml", "messages.yml", "recipes.yml")
+    $ResourceFiles = @("plugin.yml", "config.yml", "messages.yml", "recipes.yml", "vessels.yml")
     Write-Host "`nResource files:"
     $FoundResources = @()
     foreach ($res in $ResourceFiles) {
@@ -98,7 +98,7 @@ try {
     Write-Host "Entry count: $EntryCount"
     Write-Host "Forbidden libraries: $($ForbiddenFiles.Count)"
     Write-Host "Internal references: $($InternalRefs.Count)"
-    Write-Host "Resources found: $($FoundResources.Count)/4"
+    Write-Host "Resources found: $($FoundResources.Count)/$($ResourceFiles.Count)"
     
     if ($ForbiddenFiles.Count -eq 0 -and $InternalRefs.Count -eq 0) {
         Write-Host "`nOVERALL: PASS - Jar is clean"

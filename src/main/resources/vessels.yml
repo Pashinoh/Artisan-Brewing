@@ -1,0 +1,19 @@
+# Vessel presets for Artisan Brewing.
+# A vessel decides how large a sip is: it takes `sips_per_bottle` sips from one
+# brewed bottle and holds at most `max_sips` of them.
+#
+# The optional `item_model` and `custom_model_data` fields change the look of
+# the vessel. Without them the vessel keeps the vanilla appearance.
+
+vessels:
+  - id: carafe
+    display_name: "<#C8B89A>Carafe"
+    max_sips: 4
+    sips_per_bottle: 2
+    ingredients: [GLASS_BOTTLE, AMETHYST_SHARD]
+
+  - id: travelers_flask
+    display_name: "<#9FD8C8>Traveler's Flask"
+    max_sips: 6
+    sips_per_bottle: 2
+    ingredients: [GLASS_BOTTLE, COPPER_INGOT]

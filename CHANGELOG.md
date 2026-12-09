@@ -6,6 +6,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The normative behavioral contract lives in
 [`openspec/specs/`](openspec/specs/); planned work lives in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
+## [0.8.5-beta.1] - 2026-12-09 — *Sips, Scents & Vessels*
+
+A bottle becomes a portion, a portion can be smelled, and the vessel decides the portion.
+
+### Added
+
+- Multi-sip drinks: the payload `ext` gains `vessel_id`, `sips_left`, `sips_total`, and
+  `base_duration_ticks`, and every effect of a divided drink carries its share of the undivided
+  duration. The lore shows one pip per sip (`◉` present, `○` taken) and never a duration in seconds.
+- The vessels `carafe` (at most 4 sips, 2 sips per poured bottle) and `travelers_flask` (at most 6
+  sips, 2 sips per poured bottle), defined in the new `vessels.yml` and crafted through one shapeless
+  recipe each under `artisanbrewing:vessel_<id>`.
+- Two-handed transfers: a brewed bottle is poured from the off hand into the vessel in the main hand,
+  and sips are decanted from a vessel back into a glass bottle. A pour is refused when the vessel
+  cannot take the whole contribution or when the recipe or the quality differs.
+- Aroma inspection: right-clicking an `ITEM_FRAME` or `GLOW_ITEM_FRAME` that holds a brewed drink
+  releases two wisps in the tint of the recipe, plays a quiet inhale, and shows a qualitative hint on
+  the Action Bar for 1.5 seconds. A sneaking player keeps the vanilla frame behavior.
+- The public API in `com.server.brewing.api`: `BrewData`, a read-only view of a brew, and
+  `BrewSippedEvent`, published for every consumed sip.
+
+### Changed
+
+- The project version is `0.8.5-beta.1`; the artifact is `artisan-brewing-0.8.5-beta.1.jar`.
+- The item payload and the session file stay at schema version 1. A bottle of an earlier release
+  reads as one sip out of one, and an item whose vessel is no longer loaded falls back to a standard
+  glass bottle instead of failing.
+
 ## [0.8.0] - 2026-12-08 — *The First Steep*
 
 The first release of the brewing machine: a water cauldron over a heat source becomes a timed

@@ -1,0 +1,71 @@
+package com.server.brewing
+
+import com.server.brewing.config.PortionState
+import com.server.brewing.engine.HeatSource
+import com.server.brewing.engine.QualityTier
+import org.bukkit.inventory.ItemStack
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.mockbukkit.mockbukkit.MockBukkit
+import org.mockbukkit.mockbukkit.ServerMock
+import org.mockbukkit.mockbukkit.entity.PlayerMock
+import org.mockbukkit.mockbukkit.world.WorldMock
+
+/**
+ * A plugin that runs inside the mock server of the tests.
+ */
+abstract class PluginTestBase {
+
+    protected lateinit var server: ServerMock
+    protected lateinit var plugin: BrewingPlugin
+    protected lateinit var player: PlayerMock
+    protected lateinit var world: WorldMock
+
+    @BeforeEach
+    fun startServer() {
+        server = MockBukkit.mock()
+        plugin = MockBukkit.load(BrewingPlugin::class.java)
+        player = server.addPlayer()
+        world = server.addSimpleWorld("world")
+    }
+
+    @AfterEach
+    fun stopServer() {
+        MockBukkit.unmock()
+    }
+
+    /**
+     * A brewed bottle of a recipe.
+     */
+    protected fun bottle(
+        recipeId: String = "honey_sweet_tea",
+        tier: QualityTier = QualityTier.ARTISAN
+    ): ItemStack {
+        val recipe = requireNotNull(plugin.recipes().byId(recipeId))
+        return plugin.beverages().create(
+            recipe,
+            tier,
+            97,
+            player,
+            HeatSource.CAMPFIRE,
+            1,
+            false,
+            1.0,
+            false
+        )
+    }
+
+    /**
+     * An empty vessel of a preset.
+     */
+    protected fun vessel(presetId: String = "carafe"): ItemStack {
+        val preset = requireNotNull(plugin.vessels().byId(presetId))
+        return plugin.beverages().createVessel(preset)
+    }
+
+    /**
+     * The portion state of an item.
+     */
+    protected fun portionOf(item: ItemStack): PortionState =
+        requireNotNull(plugin.beverages().portionOf(item, plugin.vessels().ids()))
+}

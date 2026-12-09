@@ -23,6 +23,7 @@ import org.bukkit.Sound
 import org.bukkit.block.Block
 import org.bukkit.block.data.Levelled
 import org.bukkit.entity.Player
+import org.bukkit.event.Event
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.block.Action
@@ -43,6 +44,11 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
 
     @EventHandler
     fun onInteract(event: PlayerInteractEvent) {
+        // The vessel listener runs first and cancels the interaction it
+        // answers, so a vessel never reaches the machine as an ingredient.
+        if (event.useInteractedBlock() == Event.Result.DENY) {
+            return
+        }
         val block = event.clickedBlock ?: return
         if (!BrewStation.isWaterCauldron(block)) {
             return

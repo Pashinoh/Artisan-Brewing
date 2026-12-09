@@ -7,7 +7,7 @@ thermal-extraction brewing station. No client mod, no resource pack required, no
 
 | Item | Value |
 | :--- | :--- |
-| Release | `0.8.0` — *The First Steep* |
+| Release | `0.8.5-beta.1` — *Sips, Scents & Vessels* |
 | Server | PaperMC `26.1+` (declared `api-version: '26.1'`) |
 | Java | 25 (Temurin 25+); produced bytecode is class file major version 69 |
 | Gradle | Wrapper `9.9.3`, Kotlin DSL (`build.gradle.kts`) |
@@ -20,6 +20,13 @@ thermal-extraction brewing station. No client mod, no resource pack required, no
 > access must pre-seed `org.jetbrains.kotlin:kotlin-stdlib:2.4.21` and its transitive
 > `org.jetbrains:annotations:13.0` into that cache, otherwise the plugin fails to load. The primitive
 > collection library is already part of the Paper runtime and needs no extra seeding.
+
+## Downloads
+
+The stable build is `0.8.0` — *The First Steep*. The beta of the next release, `0.8.5-beta.1` —
+*Sips, Scents & Vessels*, is published as a GitHub pre-release. Every build is a plain jar: download it
+from the [releases page](https://github.com/Pashinoh/Artisan-Brewing/releases) and drop it into the
+`plugins` folder of the server.
 
 ## Gameplay Summary
 
@@ -43,6 +50,13 @@ thermal-extraction brewing station. No client mod, no resource pack required, no
   the inventory, so several drinks can be active at once.
 - The machine answers in sound and light: an accepted ingredient splashes, a locked recipe simmers, and
   no text ever names the next ingredient or the matched recipe.
+- A drink can be divided into multiple sips; the lore shows pips (`◉` for remaining, `○` for consumed).
+- A player can pour a brewed bottle from the off hand into a vessel in the main hand, or decant from
+  a vessel into a glass bottle in the off hand. Two-handed interaction: vessel in main hand, bottle
+  in off hand. Different brews cannot mix in one vessel.
+- Right-clicking an item frame holding a brewed drink shows its aroma: two colored wisps, a quiet
+  inhale, and a hint on the Action Bar showing the recipe name, tier, and heat source. Sneak-clicking
+  an item frame preserves its vanilla behavior.
 
 The full rules live in [`docs/DESIGN.md`](docs/DESIGN.md) and the normative contract in
 [`openspec/specs/`](openspec/specs/).
@@ -56,15 +70,16 @@ All files live in the plugin data folder `plugins/ArtisanBrewing/`:
 | `config.yml` | Heat speed and window multipliers, steep ratio, high-precision threshold, visual radius, session cap |
 | `messages.yml` | Every player-facing MiniMessage string |
 | `recipes.yml` | Recipe presets (ingredients, ideal time, window, color, lore, effects) |
+| `vessels.yml` | Vessel presets (`carafe`, `travelers_flask`) with sip limits and crafting recipes |
 | `active-sessions.json` | Active `INFUSING` / `BREWING` sessions, written on shutdown and consumed (read then deleted) on startup |
 
 ## Administrator Commands
 
-All three subcommands need the `brewing.admin` permission, which operators hold by default.
+All subcommands need the `brewing.admin` permission, which operators hold by default.
 
 | Command | Effect |
 | :--- | :--- |
-| `/brew reload` | Reloads `config.yml`, `messages.yml`, and `recipes.yml` without a restart. Invalid recipes are skipped and logged. |
+| `/brew reload` | Reloads `config.yml`, `messages.yml`, `recipes.yml`, and `vessels.yml` without a restart. Invalid recipes are skipped and logged. |
 | `/brew give <recipe> <tier> [player]` | Hands out a bottle of a loaded recipe. The recipe id is matched case-insensitively, the tier is `WEAK`, `ARTISAN`, or `BURNT` (`RAW` cannot be harvested and is refused), and the target defaults to the sender; the console must name an online player. The bottle is built exactly like a harvested one — same payload, lore, and potion flags — and drops at the target's feet when their inventory is full. |
 | `/brew info` | Prints the payload of the item in your main hand — `recipe_id`, `quality`, `score`, `heat_source`, `brewer_name`, and the `ext` entries — so an administrator can debug a bottle. |
 

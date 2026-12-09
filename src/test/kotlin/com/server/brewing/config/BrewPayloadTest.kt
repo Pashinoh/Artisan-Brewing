@@ -49,4 +49,38 @@ class BrewPayloadTest {
 
         assertNull(BrewPayload.parse(json))
     }
+
+    @Test
+    fun portionAccessorsReadAWrittenPayload() {
+        val payload = requireNotNull(
+            BrewPayload.parse(
+                """{"v":1,"recipe_id":"x","quality":"ARTISAN","score":50,""" +
+                    """"brewer_uuid":"u","brewer_name":"n","brewed_at_epoch":0,""" +
+                    """"heat_source":"CAMPFIRE","ext":{"vessel_id":"carafe","sips_left":2,""" +
+                    """"sips_total":4,"base_duration_ticks":{"SPEED":240},""" +
+                    """"potency_bonus":1.25,"batch_index":3}}"""
+            )
+        )
+
+        assertEquals("carafe", payload.vesselId())
+        assertEquals(2, payload.sipsLeft())
+        assertEquals(4, payload.sipsTotal())
+        assertEquals(mapOf("SPEED" to 240), payload.baseDurationByEffect())
+        assertNull(payload.baseDurationNumber())
+        assertEquals(1.25, payload.potencyBonus())
+        assertEquals(3, payload.batchIndex())
+    }
+
+    @Test
+    fun portionAccessorsReturnTheDefaultsForAPayloadWithoutThem() {
+        val payload = requireNotNull(BrewPayload.parse(sample().toJson()))
+
+        assertNull(payload.vesselId())
+        assertNull(payload.sipsLeft())
+        assertNull(payload.sipsTotal())
+        assertNull(payload.baseDurationNumber())
+        assertNull(payload.baseDurationByEffect())
+        assertNull(payload.potencyBonus())
+        assertNull(payload.batchIndex())
+    }
 }

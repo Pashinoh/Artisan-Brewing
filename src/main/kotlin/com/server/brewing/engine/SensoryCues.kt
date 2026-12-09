@@ -130,6 +130,48 @@ object SensoryCues {
     /** Happy villagers of the burst that marks the ripe window. */
     const val ARTISAN_BURST = 4
 
+    /** Pip of a sip that is still present. */
+    const val PIP_FILLED = "◉"
+
+    /** Pip of a sip that was already taken. */
+    const val PIP_EMPTY = "○"
+
+    /** Wisps that answer the smell of a brew. */
+    const val AROMA_WISP_COUNT = 2
+
+    /** Offset of one aroma wisp around the frame. */
+    const val AROMA_OFFSET = 0.15
+
+    /** Volume of the quiet inhale that answers the smell of a brew. */
+    const val AROMA_VOLUME = 0.25f
+
+    /** Pitch of the quiet inhale that answers the smell of a brew. */
+    const val AROMA_PITCH = 1.0f
+
+    /**
+     * The pip line of a drink: one pip per sip of the drink, a filled pip for
+     * every sip that is still present and an empty pip for every sip that was
+     * taken.
+     *
+     * @param sipsLeft  sips still present
+     * @param sipsTotal sips the drink was divided into
+     */
+    @JvmStatic
+    fun pips(sipsLeft: Int, sipsTotal: Int): String {
+        if (sipsTotal <= 0) {
+            return ""
+        }
+        val left = sipsLeft.coerceIn(0, sipsTotal)
+        val builder = StringBuilder()
+        for (sip in 0 until sipsTotal) {
+            if (sip > 0) {
+                builder.append(' ')
+            }
+            builder.append(if (sip < left) PIP_FILLED else PIP_EMPTY)
+        }
+        return builder.toString()
+    }
+
     /**
      * Splash pitch for the ingredient that was just accepted.
      *

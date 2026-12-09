@@ -1,0 +1,155 @@
+# Design
+
+## Context
+
+The machine of v0.8.0 is finished and verified: a water cauldron over a heat source becomes a timed extraction station, the harvest yields one bottle per water level, and the bottle carries a versioned payload with a batch index and an optional potency bonus. The brewing loop itself does not change in v0.8.5.
+
+What changes starts at the bottle. Today a brewed bottle is a single dose: drinking it ends the brew, the effect durations live only on the potion metadata, and the lore states the tier, the score, the heat, and the brewer. There is no place to record "this bottle holds four sips", no object that can hold a brew across a journey, and no way to look at a brew before committing to it.
+
+The change adds four behaviors that meet at the same item: a portioned drink, a vessel that decides the portion, a framed bottle that can be smelled, and a public view of the brew. The seams are where the risk sits. The payload schema version is `1` and stays `1`, so every new piece of state has to fit into the `ext` object that v0.8.0 already reserves for future properties. The effect durations live on the potion metadata, but the division of those durations across sips has to survive a pour, a decant, and a drink without accumulating integer-division drift. The vessel is a new item shape, so it must not break the potion pipeline that v0.8.0 already verifies.
+
+See `proposal.md` for the motivation and the specs for the behavior contract.
+
+## Goals / Non-Goals
+
+**Goals**
+- A drink can be divided into sips, and every sip carries a fair share of the effect time.
+- A vessel holds several sips of one brew, survives being drunk from, and is crafted by the player.
+- A framed brew can be smelled without being drunk.
+- Another plugin can read a brew and observe a sip without touching internals.
+- The payload schema version stays `1`, and a bottle of v0.8.0 keeps working.
+
+**Non-Goals**
+- No change to the extraction curve, the quality tiers, the score, the heat multipliers, or the cauldron harvest ratio.
+- No change to `active-sessions.json`, to the session schema, or to the session persistence rules.
+- No liquid transfer through a crafting grid, no new heat source, no new recipe preset.
+- No services registration and no mutation API yet; those belong to v1.0.0.
+- No change to the `brew-extraction-loop` capability beyond what the new capabilities state.
+
+## Decisions
+
+### Decision 1: The payload version stays `1` and the new state lives in `ext`
+
+Decision D4 of the roadmap fixes the schema version at `1` and reserves `ext` for new properties. Every new piece of state is therefore an entry of `ext`:
+
+| Entry | Type | Meaning |
+| --- | --- | --- |
+| `vessel_id` | String | the preset that holds the drink |
+| `sips_left` | Int | sips still present |
+| `sips_total` | Int | the division basis of the liquid |
+| `base_duration_ticks` | Int or Map | the undivided duration of the effects, in ticks |
+
+`base_duration_ticks` is a number when every effect of the drink has the same duration and a map from effect type to duration when they differ, because a drink with two effects of different length cannot be described by one number.
+
+The alternative — a schema version `2` with explicit fields — was rejected because it would invalidate every bottle that exists in the world, and because the roadmap already committed to keeping `ext` as the extension point.
+
+### Decision 2: The division basis and the remaining count are separate numbers
+
+`base_duration_ticks` holds the **undivided** effect time of the liquid. `sips_total` is the number of sips that liquid is currently divided into. `sips_left` is how many of those sips are still present.
+
+```
+perSip(effect) = base_duration_ticks[effect] / sips_total
+```
+
+`base_duration_ticks` never changes while the liquid is divided, and `sips_total` changes only when the division changes. That is what keeps repeated decanting free of integer-division drift: the division is always computed from the original total, never from an already-divided number.
+
+The alternative — storing the per-sip duration and re-dividing it — was rejected because every pour and every decant would then shave off the remainder again, and a drink that passed through a carafe twice would end up weaker than the same drink poured once.
+
+The life of the numbers through the flows:
+
+| Flow | `base_duration_ticks` | `sips_total` | `sips_left` |
+| --- | --- | --- | --- |
+| harvested bottle | not written | not written | not written |
+| poured into an empty vessel | duration of the bottle | sips per bottle | sips per bottle |
+| poured into a partly filled vessel | sum of both bases | old total + sips per bottle | old left + sips per bottle |
+| a sip is drunk | unchanged | unchanged | one less |
+| sips are decanted | unchanged | unchanged | the decanted count less |
+| the decanted bottle | the decanted effect time | the decanted count | the decanted count |
+
+A drink that was never divided carries no portion entries at all and is read as one sip out of one in a standard bottle, exactly like a bottle of v0.8.0. The entries appear the moment the drink is divided, and the numbers always describe the liquid that is actually inside: a vessel that is emptied is reset to the state of the next bottle that is poured into it.
+
+### Decision 3: The minimum floor of 20 ticks is a per-sip floor
+
+The share of an effect is `base / sips_total`, rounded down. When the undivided duration is at least 20 ticks, a share of less than 20 ticks is lifted to 20 ticks, so an effect never becomes invisible because it was divided. When the undivided duration is below 20 ticks, a share of at least one tick is used, because a potion effect of zero ticks is not a potion effect at all.
+
+The power budget is kept per sip: **no sip ever carries more effect time than the undivided drink did**, and a drink that was never divided carries exactly its original effect time. The floor can add a small surplus in one case only, when an effect shorter than one second is divided over several sips; the drink then grants a little more than it originally held instead of granting an effect that cannot be felt. This is a deliberate trade, and it is the reason the floor is stated as 20 ticks rather than as a percentage.
+
+The alternative — refusing to divide an effect shorter than `20 * sips_total` ticks — was rejected because it makes short recipes undividable for reasons a player cannot see.
+
+### Decision 4: `SipEngine` is a pure object without a server dependency
+
+`SipEngine` lives in `com.server.brewing.engine` next to `ExtractionEngine` and answers with plain numbers:
+
+```
+perSipTicks(baseTicks: Int, sipsTotal: Int): Int
+splitDuration(baseTicks: Int, sipsTotal: Int): Int
+```
+
+The vessel arithmetic — how many sips a pour adds, how many a decant moves, what the new base and total become — is expressed as data transformations over the four numbers above, so it is exercised by JUnit without a running server. The listeners and the factory only translate between those numbers and the Bukkit objects.
+
+### Decision 5: A vessel is a potion item that carries the same payload key
+
+A vessel is a `POTION` item with the payload of the brew it holds, the vessel's own name and model, and the maximum stack size set to one. A filled vessel carries the whole brew payload plus the portion state; an empty vessel carries the same payload with the vessel id and no brew fields.
+
+The empty vessel still uses the payload key rather than a second key, so there is exactly one place where the state of a drink lives. A separate `brewing:vessel` key was rejected because it would split the state of a drink across two containers and make the fallback rules ambiguous.
+
+A potion item is the right shape because `PlayerItemConsumeEvent` only fires for drinkable items, and because the effect of a sip is applied by the potion metadata the way it is for a v0.8.0 bottle. The cost of that choice is the one that `event.setReplacement` solves: vanilla turns a drunk potion into a plain glass bottle, so the replacement has to carry the vessel back.
+
+### Decision 6: Transfers happen through one interaction listener at the lowest priority
+
+Pour and decant are both `PlayerInteractEvent` cases: the vessel is in the main hand and the bottle is in the other hand. The listener runs at `EventPriority.LOWEST`, ignores cancelled events, and cancels the event it handles, so the brewing station listener never sees a vessel as an ingredient. That requires the brewing station listener to return early on a cancelled event, which is a one-line change to existing behavior.
+
+The alternative — separate listeners per direction, or a check inside the brewing station listener — was rejected because the two hands make it one decision, and one decision belongs in one place.
+
+### Decision 7: The vessel recipes are shapeless and namespaced
+
+Each preset declares a list of materials. The recipe is a shapeless recipe under the key `artisanbrewing:vessel_<id>`, and the result is the empty vessel item. Shapeless keeps the configuration flat: a preset that declares four materials is a recipe of four materials, and no shaped pattern has to be specified or validated.
+
+The recipes are registered when the plugin is enabled and after every configuration reload, and the recipes of presets that are no longer loaded are removed first, so a reload never leaves a duplicate or an orphaned recipe behind. Every recipe is removed on disable.
+
+### Decision 8: The aroma inspection is an entity interaction, not a scan
+
+`PlayerInteractEntityEvent` is the only source of the inspection. The listener looks at the entity, checks that it is an item frame or a glowing item frame, reads the item inside the frame, and answers with the wisps, the cue, and the Action Bar hint.
+
+A sneaking player is not answered at all and the interaction is not cancelled, so placing and rotating a frame keeps working. A frame that holds something without a valid payload is left alone.
+
+Scanning the world for frames was rejected outright: it would cost a task tick for a feature that only makes sense in the moment of a click.
+
+### Decision 9: The public surface is one interface and one event
+
+`com.server.brewing.api` gains `BrewData`, a read-only interface, and `BrewSippedEvent`, a Bukkit event. `BrewData` reports the recipe id, the quality tier, the score, the heat source, the brewer UUID and name, the remaining sips, the total sips, and the potency bonus of the brew. The interface has no mutating operation, and it exposes no item and no payload.
+
+The sip event is published from the same place that replaces the consumed item, so a listener sees exactly the state the player sees.
+
+The existing lifecycle events stay in `com.server.brewing.event`; they are internal today and the roadmap moves them into the public surface at v1.0.0, when the services manager is introduced.
+
+### Decision 10: The lore shows pips and never a number of seconds
+
+The lore of a divided drink shows one pip per sip of the drink: a filled pip for a sip that is still present and an empty pip for a sip that is taken. The pips are `◉` and `○`. A drink that was never divided keeps the lore it had before, so the ordinary bottle of v0.8.0 looks exactly as it did.
+
+No line of the lore shows a remaining duration. The v0.8.0 lore already states the tier, the score, the heat, and the brewer, and the pips are added as one more line; the score stays a score, because a score is a quality and not a countdown.
+
+## Risks / Trade-offs
+
+- **The extension object holds numbers that arrive as doubles.** The payload is parsed into a map of untyped values, so `sips_left` arrives as `2.0`. Every read has to go through a numeric conversion, and a value that is not a number has to be treated as absent rather than crash the item. The reading helpers are therefore the single place where the portion state is interpreted.
+- **A vessel is a potion, and a potion is stackable by default.** The maximum stack size of one has to be set on the filled and on the empty vessel, otherwise two vessels of different sip states merge into one stack and one state disappears.
+- **The empty vessel still carries a payload.** The payload reader has to accept a payload without a brew, and the API has to report "no brew" for it rather than a half-filled view.
+- **The division floor can grant a little more than the drink held.** Only for effects shorter than one second that are divided over several sips. The alternative was an effect that cannot be perceived.
+- **Two listeners look at the same interaction.** The brewing station listener and the vessel listener both handle `PlayerInteractEvent`. The priority and the cancel rule keep them apart, and the brewing station listener has to respect the cancelled flag.
+- **A drink that is not in a vessel can hold several sips.** The decant produces a standard bottle that holds the decanted sips, so the sip logic on a plain bottle is not the single-sip case only. The bottle is still a potion, so the same replacement rule applies.
+- **The payload version stays `1` while the meaning of `ext` grows.** A plugin that reads `ext` directly sees new keys. That is the price of the roadmap decision D4, and the keys are additive, so an older reader that ignores them keeps working.
+
+## Migration Plan
+
+None of the stored data is rewritten. The payload schema version stays `1`, and the `ext` object gains keys that older readers ignore.
+
+- A bottle written by v0.8.0 has no `sips_left` and no `sips_total` and is read as one sip out of one in a standard bottle.
+- A bottle whose `vessel_id` names a vessel that is not loaded is read as one sip out of one in a standard bottle, and the item stays usable.
+- `active-sessions.json` is untouched and its schema version stays `1`.
+- The new `vessels.yml` is written on first enable; a server that already has a data folder gets the file next to `recipes.yml` and `messages.yml`.
+
+Rolling back to v0.8.0 leaves vessels in the world as potions that the old plugin does not recognize. Their payload still parses, because the version is unchanged, and the old plugin treats them as ordinary bottles.
+
+## Open Questions
+
+None.

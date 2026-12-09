@@ -1,16 +1,22 @@
 package com.server.brewing
 
+import com.server.brewing.api.BrewData
+import com.server.brewing.api.BrewView
 import com.server.brewing.command.BrewCommand
 import com.server.brewing.config.MessageConfig
 import com.server.brewing.config.PluginConfig
 import com.server.brewing.config.PotionEffectSpec
 import com.server.brewing.config.Recipe
 import com.server.brewing.config.RecipeRegistry
+import com.server.brewing.config.VesselRegistry
 import com.server.brewing.engine.BeverageFactory
 import com.server.brewing.engine.BrewStation
 import com.server.brewing.engine.HeatSource
+import com.server.brewing.listener.AromaInspectListener
 import com.server.brewing.listener.CauldronInteractListener
 import com.server.brewing.listener.CauldronProtectionListener
+import com.server.brewing.listener.SipConsumeListener
+import com.server.brewing.listener.VesselTransferListener
 import com.server.brewing.state.ActiveCauldronRegistry
 import com.server.brewing.state.BrewContext
 import com.server.brewing.state.BrewState
@@ -22,16 +28,19 @@ import java.util.UUID
 import java.util.logging.Level
 import org.bukkit.Bukkit
 import org.bukkit.Material
+import org.bukkit.NamespacedKey
 import org.bukkit.World
 import org.bukkit.block.Block
 import org.bukkit.command.PluginCommand
 import org.bukkit.configuration.file.YamlConfiguration
+import org.bukkit.inventory.ItemStack
+import org.bukkit.inventory.ShapelessRecipe
 import org.bukkit.plugin.java.JavaPlugin
 
 /**
  * Entry point for Artisan Brewing plugin.
  */
-class BrewingPlugin : JavaPlugin() {
+open class BrewingPlugin : JavaPlugin() {
 
     // The loader and the registry are filled by onEnable before any listener or
     // task can reach them. The session registry and the persistence stay
@@ -39,29 +48,40 @@ class BrewingPlugin : JavaPlugin() {
     private lateinit var pluginConfig: PluginConfig
     private lateinit var messages: MessageConfig
     private lateinit var recipes: RecipeRegistry
+    private lateinit var vessels: VesselRegistry
     private lateinit var beverages: BeverageFactory
     private lateinit var visualTask: CauldronVisualTask
     private var sessions: ActiveCauldronRegistry? = null
     private var persistence: SessionPersistence? = null
 
+    /**
+     * The crafting recipes of the vessel presets that are registered right now.
+     */
+    private val vesselRecipeKeys = mutableListOf<NamespacedKey>()
+
     override fun onEnable() {
         saveDefaultConfig()
         saveResourceIfMissing("messages.yml")
         saveResourceIfMissing("recipes.yml")
+        saveResourceIfMissing("vessels.yml")
 
         val loadedMessages = MessageConfig()
         val loadedRecipes = RecipeRegistry()
         messages = loadedMessages
         recipes = loadedRecipes
+        vessels = VesselRegistry()
+        beverages = BeverageFactory(loadedMessages)
         reload()
 
         sessions = ActiveCauldronRegistry(pluginConfig.maxActiveCauldronsPerChunk)
-        beverages = BeverageFactory(loadedMessages)
         persistence = SessionPersistence(dataFolder)
         val restored = restoreSessions()
 
         server.pluginManager.registerEvents(CauldronInteractListener(this), this)
         server.pluginManager.registerEvents(CauldronProtectionListener(this), this)
+        server.pluginManager.registerEvents(SipConsumeListener(this), this)
+        server.pluginManager.registerEvents(VesselTransferListener(this), this)
+        server.pluginManager.registerEvents(AromaInspectListener(this), this)
 
         val command: PluginCommand? = getCommand("brew")
         if (command != null) {
@@ -83,6 +103,7 @@ class BrewingPlugin : JavaPlugin() {
     }
 
     override fun onDisable() {
+        removeVesselRecipes()
         val registry = sessions
         val store = persistence
         if (registry != null && store != null) {
@@ -165,7 +186,7 @@ class BrewingPlugin : JavaPlugin() {
     }
 
     /**
-     * Reloads `config.yml`, `messages.yml`, and `recipes.yml`.
+     * Reloads `config.yml`, `messages.yml`, `recipes.yml`, and `vessels.yml`.
      *
      * @return true if all files loaded successfully
      */
@@ -185,8 +206,49 @@ class BrewingPlugin : JavaPlugin() {
         for (error in result.errors) {
             logger.severe(error)
         }
+
+        val vesselsYaml = readYaml("vessels.yml")
+        val vesselResult = vessels.load(vesselsYaml)
+        for (error in vesselResult.errors) {
+            logger.severe(error)
+        }
+        registerVesselRecipes()
+
         warnUnknownEffectTypes()
-        return result.errors.isEmpty()
+        return result.errors.isEmpty() && vesselResult.errors.isEmpty()
+    }
+
+    /**
+     * Registers the crafting recipe of every loaded vessel preset.
+     *
+     * The recipes of the presets that are no longer loaded are removed first,
+     * so a reload never leaves a duplicate or an orphaned recipe behind.
+     */
+    private fun registerVesselRecipes() {
+        removeVesselRecipes()
+        for (preset in vessels.all()) {
+            val key = NamespacedKey.fromString("artisanbrewing:vessel_${preset.id}")
+            if (key == null) {
+                logger.severe("Vessel '${preset.id}' skipped: the recipe key is invalid.")
+                continue
+            }
+            val recipe = ShapelessRecipe(key, beverages.createVessel(preset))
+            for (ingredient in preset.ingredients) {
+                recipe.addIngredient(ingredient)
+            }
+            server.addRecipe(recipe)
+            vesselRecipeKeys.add(key)
+        }
+    }
+
+    /**
+     * Removes every vessel recipe that is registered right now.
+     */
+    private fun removeVesselRecipes() {
+        for (key in vesselRecipeKeys) {
+            server.removeRecipe(key)
+        }
+        vesselRecipeKeys.clear()
     }
 
     /**
@@ -195,8 +257,10 @@ class BrewingPlugin : JavaPlugin() {
     fun stateSummary(): String {
         val loaded = recipes.all().size
         val pool = recipes.ingredientPoolSize()
+        val presets = vessels.all().size
         val active = sessions?.all()?.size ?: 0
-        return "$loaded recipes loaded, $pool ingredients in the pool, $active active sessions"
+        return "$loaded recipes loaded, $pool ingredients in the pool, " +
+            "$presets vessel presets loaded, $active active sessions"
     }
 
     /**
@@ -261,6 +325,17 @@ class BrewingPlugin : JavaPlugin() {
     fun messages(): MessageConfig = messages
 
     fun recipes(): RecipeRegistry = recipes
+
+    fun vessels(): VesselRegistry = vessels
+
+    /**
+     * The view of the brew an item carries, or null when it carries none.
+     */
+    fun brewData(item: ItemStack): BrewData? {
+        val payload = beverages.payloadOf(item) ?: return null
+        val portion = beverages.portionOf(item, vessels.ids()) ?: return null
+        return BrewView.of(payload, portion)
+    }
 
     fun sessions(): ActiveCauldronRegistry =
         sessions ?: error("the brewing registry is not ready")

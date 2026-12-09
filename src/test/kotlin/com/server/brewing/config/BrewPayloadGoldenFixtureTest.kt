@@ -1,6 +1,8 @@
 package com.server.brewing.config
 
+import com.server.brewing.engine.BeverageFactory
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class BrewPayloadGoldenFixtureTest {
@@ -29,5 +31,42 @@ class BrewPayloadGoldenFixtureTest {
     @Test
     fun currentVersionIsOne() {
         assertEquals(1, BrewPayload.CURRENT_VERSION)
+    }
+
+    @Test
+    fun theWrittenPortionEntriesAreStoredInTheExtensionObject() {
+        val entries = BeverageFactory.portionEntries(
+            PortionState("carafe", 2, 4, mapOf("SPEED" to 240))
+        )
+
+        assertEquals("carafe", entries[BrewPayload.EXT_VESSEL_ID])
+        assertEquals(2, entries[BrewPayload.EXT_SIPS_LEFT])
+        assertEquals(4, entries[BrewPayload.EXT_SIPS_TOTAL])
+        // Every effect lasts the same, so the undivided duration is one number.
+        assertEquals(240, entries[BrewPayload.EXT_BASE_DURATION_TICKS])
+    }
+
+    @Test
+    fun differingEffectDurationsAreStoredAsAMap() {
+        val entries = BeverageFactory.portionEntries(
+            PortionState("carafe", 2, 4, mapOf("SPEED" to 240, "REGENERATION" to 120))
+        )
+
+        assertEquals(
+            mapOf("SPEED" to 240, "REGENERATION" to 120),
+            entries[BrewPayload.EXT_BASE_DURATION_TICKS]
+        )
+    }
+
+    @Test
+    fun theHarvestEntriesStayUntouched() {
+        val entries = BeverageFactory.extensionEntries(3, true, 1.25)
+
+        assertEquals(3, entries[BrewPayload.EXT_BATCH_INDEX])
+        assertEquals(1.25, entries[BrewPayload.EXT_POTENCY_BONUS])
+        assertTrue(!entries.containsKey(BrewPayload.EXT_VESSEL_ID))
+        assertTrue(!entries.containsKey(BrewPayload.EXT_SIPS_LEFT))
+        assertTrue(!entries.containsKey(BrewPayload.EXT_SIPS_TOTAL))
+        assertTrue(!entries.containsKey(BrewPayload.EXT_BASE_DURATION_TICKS))
     }
 }
