@@ -5,6 +5,7 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Material
 import org.bukkit.Particle
 import org.bukkit.entity.ItemFrame
+import org.bukkit.event.player.PlayerInteractAtEntityEvent
 import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.ItemStack
@@ -31,6 +32,12 @@ class AromaInspectListenerTest : PluginTestBase() {
         return event
     }
 
+    private fun smellOffHand(frame: ItemFrame): PlayerInteractEntityEvent {
+        val event = PlayerInteractEntityEvent(player, frame, EquipmentSlot.OFF_HAND)
+        server.pluginManager.callEvent(event)
+        return event
+    }
+
     @Test
     fun aFramedBrewIsSmelled() {
         val event = smell(frameWith(bottle()))
@@ -40,10 +47,6 @@ class AromaInspectListenerTest : PluginTestBase() {
         assertEquals(1, particles.size)
         assertEquals(Particle.EFFECT, particles.first().particle())
         assertEquals(2, particles.first().count())
-        assertEquals(
-            requireNotNull(plugin.recipes().byId("honey_sweet_tea")).color,
-            particles.first().data()
-        )
         assertTrue(
             player.getHeardSounds().any { it.sound.contains("breath", ignoreCase = true) },
             player.getHeardSounds().toString()
@@ -51,8 +54,28 @@ class AromaInspectListenerTest : PluginTestBase() {
     }
 
     @Test
+    fun theWispCarriesTheSpellOfTheRecipe() {
+        smell(frameWith(bottle()))
+
+        val data = world.spawnedParticles.first().data()
+        assertTrue(data is Particle.Spell, "The particle data is $data")
+        val spell = data as Particle.Spell
+        assertEquals(requireNotNull(plugin.recipes().byId("honey_sweet_tea")).color, spell.color)
+        assertEquals(1.0f, spell.power)
+    }
+
+    @Test
     fun aFrameWithoutABrewIsUntouched() {
         val event = smell(frameWith(ItemStack(Material.DIAMOND)))
+
+        assertFalse(event.isCancelled)
+        assertTrue(world.spawnedParticles.isEmpty())
+        assertTrue(player.getHeardSounds().isEmpty())
+    }
+
+    @Test
+    fun anEmptyVesselInAFrameIsUntouched() {
+        val event = smell(frameWith(vessel()))
 
         assertFalse(event.isCancelled)
         assertTrue(world.spawnedParticles.isEmpty())
@@ -68,6 +91,49 @@ class AromaInspectListenerTest : PluginTestBase() {
         assertFalse(event.isCancelled)
         assertTrue(world.spawnedParticles.isEmpty())
         assertTrue(player.getHeardSounds().isEmpty())
+    }
+
+    @Test
+    fun theOffHandIsNotAnswered() {
+        val event = smellOffHand(frameWith(bottle()))
+
+        assertFalse(event.isCancelled)
+        assertTrue(world.spawnedParticles.isEmpty())
+        assertTrue(player.getHeardSounds().isEmpty())
+    }
+
+    @Test
+    fun theAtEntityVariantDoesNotSmellTwice() {
+        val frame = frameWith(bottle())
+        val event = PlayerInteractAtEntityEvent(
+            player,
+            frame,
+            player.location.direction,
+            EquipmentSlot.HAND
+        )
+
+        server.pluginManager.callEvent(event)
+
+        assertFalse(event.isCancelled)
+        assertTrue(world.spawnedParticles.isEmpty())
+        assertTrue(player.getHeardSounds().isEmpty())
+    }
+
+    @Test
+    fun oneClickSmellsOnce() {
+        val frame = frameWith(bottle())
+
+        smell(frame)
+        val atEntity = PlayerInteractAtEntityEvent(
+            player,
+            frame,
+            player.location.direction,
+            EquipmentSlot.HAND
+        )
+        server.pluginManager.callEvent(atEntity)
+
+        assertEquals(1, world.spawnedParticles.size)
+        assertEquals(1, player.getHeardSounds().size)
     }
 
     @Test

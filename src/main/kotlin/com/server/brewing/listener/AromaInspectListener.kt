@@ -10,7 +10,9 @@ import org.bukkit.Sound
 import org.bukkit.entity.ItemFrame
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
+import org.bukkit.event.player.PlayerInteractAtEntityEvent
 import org.bukkit.event.player.PlayerInteractEntityEvent
+import org.bukkit.inventory.EquipmentSlot
 
 /**
  * Lets a player smell a brew that hangs in an item frame.
@@ -23,6 +25,12 @@ class AromaInspectListener(private val plugin: BrewingPlugin) : Listener {
 
     @EventHandler(ignoreCancelled = true)
     fun onInteractEntity(event: PlayerInteractEntityEvent) {
+        // Paper fires this event and its PlayerInteractAtEntityEvent variant for
+        // one click, and the off hand fires an event of its own. Only the main
+        // hand answer runs, so one click never smells twice.
+        if (event is PlayerInteractAtEntityEvent || event.hand != EquipmentSlot.HAND) {
+            return
+        }
         val player = event.player
         if (player.isSneaking) {
             return
@@ -47,7 +55,7 @@ class AromaInspectListener(private val plugin: BrewingPlugin) : Listener {
             SensoryCues.AROMA_OFFSET,
             SensoryCues.AROMA_OFFSET,
             SensoryCues.AROMA_OFFSET,
-            recipe.color
+            recipe.spell
         )
         player.playSound(
             location,
