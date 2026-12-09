@@ -101,6 +101,12 @@ server-port=$port
     }
     Copy-Item -Path $PluginJarPath -Destination "$runDir/plugins/artisan-brewing.jar" -Force
     
+    # Delete the data folder of an earlier run, so the server starts from the packaged
+    # configuration. A stale messages.yml would only warn about the keys it misses.
+    if (Test-Path "$runDir/plugins/ArtisanBrewing") {
+        Remove-Item "$runDir/plugins/ArtisanBrewing" -Force -Recurse -ErrorAction SilentlyContinue
+    }
+    
     # Delete old log so that polling only sees output from the server instance that was just started.
     if (Test-Path "$runDir/logs") {
         Remove-Item "$runDir/logs/*" -Force -Recurse -ErrorAction SilentlyContinue
