@@ -151,17 +151,11 @@ object SensoryCues {
     /** Spread of the motes around the point in front of the frame. */
     const val AROMA_SPREAD = 0.12
 
-    /** Volume of the inhale that answers the smell of a brew. */
-    const val AROMA_VOLUME = 0.85f
-
-    /** Pitch of the inhale that answers the smell of a brew. */
-    const val AROMA_PITCH = 1.1f
-
     /**
      * Time between two answers of the same player, in nanoseconds.
      *
      * The frame stays locked while the cooldown runs, so a rapid click never
-     * floods the screen with wisps and never repeats the inhale.
+     * floods the screen with wisps.
      */
     const val AROMA_COOLDOWN_NANOS = 500_000_000L
 

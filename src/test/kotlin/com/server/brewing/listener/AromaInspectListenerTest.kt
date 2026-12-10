@@ -87,10 +87,15 @@ class AromaInspectListenerTest : PluginTestBase() {
         assertEquals(6, particles[0].count())
         assertEquals(Particle.EFFECT, particles[1].particle())
         assertEquals(3, particles[1].count())
-        assertTrue(
-            player.getHeardSounds().any { it.sound.contains("breath", ignoreCase = true) },
-            player.getHeardSounds().toString()
-        )
+    }
+
+    @Test
+    fun theInspectionIsSilent() {
+        smell(bottle())
+
+        // A sound of the world is heard by the player that stands in it, so an
+        // empty list of heard sounds covers the player and the world.
+        assertTrue(player.getHeardSounds().isEmpty(), player.getHeardSounds().toString())
     }
 
     @Test
@@ -175,10 +180,10 @@ class AromaInspectListenerTest : PluginTestBase() {
         turn(frame, bottle())
         val second = turn(frame, bottle())
 
-        // The frame stays locked, but the motes and the inhale do not repeat.
+        // The frame stays locked, but the motes do not repeat.
         assertTrue(second.isCancelled)
         assertEquals(2, world.spawnedParticles.size)
-        assertEquals(1, player.getHeardSounds().size)
+        assertTrue(player.getHeardSounds().isEmpty())
     }
 
     @Test
@@ -190,7 +195,7 @@ class AromaInspectListenerTest : PluginTestBase() {
         turn(frame, bottle())
 
         assertEquals(4, world.spawnedParticles.size)
-        assertEquals(2, player.getHeardSounds().size)
+        assertTrue(player.getHeardSounds().isEmpty())
     }
 
     @Test

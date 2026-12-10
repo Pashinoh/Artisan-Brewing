@@ -12,7 +12,6 @@ import it.unimi.dsi.fastutil.longs.LongArrayList
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder
 import org.bukkit.Color
 import org.bukkit.Particle
-import org.bukkit.Sound
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -24,15 +23,15 @@ import java.util.UUID
  *
  * The inspection lives in the frame change event alone: the rotation of a
  * frame that shows a brew is refused, and the click is answered with the
- * motes of the recipe, an inhale, and a qualitative hint on the Action Bar.
- * A sneaking player keeps the vanilla frame behavior, so placing and rotating
- * a frame still works.
+ * motes of the recipe and a qualitative hint on the Action Bar. The answer
+ * is visual only, so it never makes a sound. A sneaking player keeps the
+ * vanilla frame behavior, so placing and rotating a frame still works.
  */
 class AromaInspectListener(private val plugin: BrewingPlugin) : Listener {
 
     /**
      * The last answer of every player, so a rapid click never floods the
-     * screen with motes and never repeats the inhale.
+     * screen with motes.
      */
     private val lastAnswerNanos = Long2LongOpenHashMap()
 
@@ -84,12 +83,6 @@ class AromaInspectListener(private val plugin: BrewingPlugin) : Listener {
             SensoryCues.AROMA_SPREAD,
             Particle.Spell(color, 1.0f)
         )
-        player.playSound(
-            location,
-            Sound.ENTITY_PLAYER_BREATH,
-            SensoryCues.AROMA_VOLUME,
-            SensoryCues.AROMA_PITCH
-        )
         // The hint owns the Action Bar for a moment, so the status of a
         // brewing station cannot overwrite it on the next tick.
         plugin.visualTask().holdHud(player)
@@ -106,7 +99,7 @@ class AromaInspectListener(private val plugin: BrewingPlugin) : Listener {
      * True when the player may be answered again.
      *
      * The answer of a player is held back for a moment, so a rapid click never
-     * floods the screen with motes and never repeats the inhale.
+     * floods the screen with motes.
      */
     private fun mayAnswer(player: Player, now: Long): Boolean {
         val key = keyFor(player.uniqueId)
