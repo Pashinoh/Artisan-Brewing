@@ -6,8 +6,6 @@ on:
       - main
       - 'fix/**'
       - 'feat/**'
-    tags:
-      - 'v*'
     paths-ignore:
       - 'docs/**'
       - '**.md'
@@ -20,20 +18,28 @@ on:
       - '**.md'
       - 'LICENSE'
 
-# The workflow only reads the repository. The release job asks for more.
+# The workflow only reads the repository. A release is published by hand:
+# there is no tag trigger, no release job, and no bot configuration.
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   verify:
-    name: Verify
-    runs-on: windows-latest
+    name: Verify (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ['ubuntu-latest', 'windows-latest']
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Validate the Gradle wrapper
         uses: gradle/actions/wrapper-validation@v4
@@ -50,44 +56,76 @@ jobs:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
       - name: Build
-        run: .\gradlew.bat build --no-daemon
+        if: runner.os == 'Linux'
+        run: chmod +x gradlew && ./gradlew build --no-daemon
 
       - name: Audit the jar
-        run: powershell -ExecutionPolicy Bypass -File scripts\audit-jar.ps1
+        if: runner.os == 'Linux'
+        shell: pwsh
+        run: pwsh -File scripts/audit-jar.ps1
 
       - name: Set up Node
+        if: runner.os == 'Linux'
         uses: actions/setup-node@v4
         with:
           node-version: '22'
 
       - name: Validate the specs
+        if: runner.os == 'Linux'
         run: npx --yes @fission-ai/openspec validate --all --strict
 
       - name: Upload the jar
+        if: runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
           name: plugin-jar
           path: build/libs/artisan-brewing-*.jar
-          retention-days: 5
+          retention-days: 7
+
+      - name: Write the verification summary
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          jar=$(ls build/libs/artisan-brewing-*.jar | head -n 1)
+          {
+            echo "### Verification"
+            echo
+            echo "| Check | Command |"
+            echo "| :--- | :--- |"
+            echo "| Build | \`./gradlew build --no-daemon\` |"
+            echo "| Jar audit | \`pwsh -File scripts/audit-jar.ps1\` |"
+            echo "| Specs | \`npx --yes @fission-ai/openspec validate --all --strict\` |"
+            echo
+            echo "Jar: \`$(basename "$jar")\` ($(stat -c %s "$jar") bytes), uploaded as \`plugin-jar\`."
+            echo
+            echo "Releases are published by hand from the artifact; the workflow never writes to the repository."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        run: .\gradlew.bat build --no-daemon
 
       - name: Upload the test reports
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: test-reports
+          name: test-reports-${{ matrix.os }}
           path: build/reports/tests/**
-          retention-days: 5
+          retention-days: 7
 
   smoke-test:
     name: Smoke test Paper ${{ matrix.paper-version }}
     needs: verify
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix:
         paper-version: ['26.1.2', '26.2', '26.3']
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -101,14 +139,12 @@ jobs:
           name: plugin-jar
           path: build/libs
 
-      - name: Prepare the Paper cache folder
-        shell: pwsh
-        run: New-Item -ItemType Directory -Force -Path "${{ runner.temp }}\paper-smoke" | Out-Null
-
-      - name: Restore the Paper jar
+      - name: Restore the Paper server
+        # The whole paper-smoke tree is cached: the downloaded server jar, the
+        # libraries that Paper fetches on the first start, and the run folders.
         uses: actions/cache@v4
         with:
-          path: ${{ runner.temp }}\paper-smoke\*/paper.jar
+          path: ${{ runner.temp }}/paper-smoke
           key: paper-${{ matrix.paper-version }}-${{ hashFiles('scripts/smoke-test.ps1') }}
           restore-keys: |
             paper-${{ matrix.paper-version }}-
@@ -117,9 +153,9 @@ jobs:
       - name: Smoke test
         shell: pwsh
         run: >
-          powershell -ExecutionPolicy Bypass -File scripts\smoke-test.ps1
+          pwsh -File scripts/smoke-test.ps1
           -Versions "${{ matrix.paper-version }}"
-          -CacheRoot "${{ runner.temp }}\paper-smoke"
+          -CacheRoot "${{ runner.temp }}/paper-smoke"
 
       - name: Upload the smoke logs
         if: failure()
@@ -127,58 +163,4 @@ jobs:
         with:
           name: smoke-logs-${{ matrix.paper-version }}
           path: build/smoke-logs/**
-          retention-days: 5
-
-  release:
-    name: Release
-    needs: [verify, smoke-test]
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: windows-latest
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Download the verified jar
-        uses: actions/download-artifact@v4
-        with:
-          name: plugin-jar
-          path: build/libs
-
-      - name: Write the checksums
-        shell: pwsh
-        run: |
-          $jar = Get-ChildItem build/libs/artisan-brewing-*.jar | Select-Object -First 1
-          $hash = (Get-FileHash -Algorithm SHA256 $jar.FullName).Hash.ToLower()
-          "$hash  $($jar.Name)" | Set-Content -Path SHA256SUMS.txt
-
-      - name: Attest the build
-        uses: actions/attest-build-provenance@v2
-        with:
-          subject-path: build/libs/artisan-brewing-*.jar
-
-      - name: Collect the release notes
-        shell: pwsh
-        run: |
-          $version = '${{ github.ref_name }}'.TrimStart('v')
-          $changelog = Get-Content CHANGELOG.md -Raw
-          $pattern = "(?ms)^## \[$([regex]::Escape($version))\][^\n]*\n(.*?)(?=^## \[|\z)"
-          $match = [regex]::Match($changelog, $pattern)
-          $notes = ''
-          if ($match.Success) { $notes = $match.Groups[1].Value.Trim() }
-          if (-not $notes) { $notes = "Artisan Brewing $version." }
-          Set-Content -Path release-notes.md -Value $notes
-
-      - name: Publish the release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_name }}
-          name: ${{ github.ref_name }}
-          files: |
-            build/libs/artisan-brewing-*.jar
-            SHA256SUMS.txt
-          body_path: release-notes.md
-          draft: false
-          prerelease: false
+          retention-days: 7
