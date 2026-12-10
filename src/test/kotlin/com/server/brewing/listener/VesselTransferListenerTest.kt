@@ -73,7 +73,7 @@ class VesselTransferListenerTest : PluginTestBase() {
             HeatSource.CAMPFIRE,
             1,
             highPrecision,
-            if (highPrecision) 1.25 else 1.0,
+            1.25,
             false
         )
     }
@@ -677,6 +677,26 @@ class VesselTransferListenerTest : PluginTestBase() {
         val after = requireNotNull(plugin.beverages().payloadOf(player.inventory.itemInMainHand))
         assertEquals(97, after.score)
         assertEquals(1.25, after.potencyBonus())
+    }
+
+    @Test
+    fun theDurationOfAVesselIsTheWeightedAverage() {
+        player.inventory.setItemInMainHand(vessel())
+        pour(scoredBottle(100))
+        pour(scoredBottle(70))
+
+        val effect = requireNotNull(player.inventory.itemInMainHand.itemMeta as? PotionMeta).customEffects.first()
+        assertEquals(1290, effect.duration)
+    }
+
+    @Test
+    fun aDilutedVesselCarriesTheBlendedDuration() {
+        player.inventory.setItemInMainHand(vessel())
+        pour(scoredBottle(100))
+        pour(bottle(tier = QualityTier.WEAK))
+
+        val effect = requireNotNull(player.inventory.itemInMainHand.itemMeta as? PotionMeta).customEffects.first()
+        assertEquals(1050, effect.duration)
     }
 
     @Test

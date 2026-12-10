@@ -79,6 +79,66 @@ object SipEngine {
     }
 
     /**
+     * The duration of one dose after another bottle was poured into the
+     * vessel: the average of both durations, weighted by the doses.
+     *
+     * The average is cut down, never rounded up, so a vessel never reaches a
+     * duration that its bottles did not reach.
+     *
+     * @param oldTicks   duration of the dose in the vessel, in ticks
+     * @param oldSips    doses that were present in the vessel
+     * @param addedTicks duration of the dose that was poured in, in ticks
+     * @param addedSips  doses that were poured in
+     */
+    @JvmStatic
+    fun blendDuration(oldTicks: Int, oldSips: Int, addedTicks: Int, addedSips: Int): Int {
+        val old = oldSips.coerceAtLeast(0)
+        val added = addedSips.coerceAtLeast(0)
+        val total = old + added
+        if (total <= 0) {
+            return oldTicks.coerceAtLeast(0)
+        }
+        val weight = oldTicks.toLong() * old + addedTicks.toLong() * added
+        return (weight / total).toInt().coerceAtLeast(0)
+    }
+
+    /**
+     * The duration of every effect after another bottle was poured into the
+     * vessel: each effect is blended on its own.
+     *
+     * An effect that only one side carries is blended as if the other side
+     * carried none of it, so the doses that lack it dilute it.
+     *
+     * @param oldTicks   duration of every effect in the vessel, in ticks
+     * @param oldSips    doses that were present in the vessel
+     * @param addedTicks duration of every effect that was poured in, in ticks
+     * @param addedSips  doses that were poured in
+     */
+    @JvmStatic
+    fun blendDuration(
+        oldTicks: Map<String, Int>,
+        oldSips: Int,
+        addedTicks: Map<String, Int>,
+        addedSips: Int
+    ): Map<String, Int> {
+        val old = oldSips.coerceAtLeast(0)
+        val added = addedSips.coerceAtLeast(0)
+        if (old + added <= 0) {
+            return oldTicks
+        }
+        val blended = LinkedHashMap<String, Int>()
+        for (type in oldTicks.keys + addedTicks.keys) {
+            blended[type] = blendDuration(
+                oldTicks[type] ?: 0,
+                old,
+                addedTicks[type] ?: 0,
+                added
+            )
+        }
+        return blended
+    }
+
+    /**
      * The quality of a vessel after another bottle was poured into it.
      *
      * Two brews of the same quality keep that quality. Two brews of a

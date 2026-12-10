@@ -97,6 +97,30 @@ class SipEngineTest {
     }
 
     @Test
+    fun theDurationOfAPourIsTheWeightedAverage() {
+        assertEquals(1000, SipEngine.blendDuration(1200, 2, 600, 1))
+        assertEquals(900, SipEngine.blendDuration(1200, 1, 600, 1))
+    }
+
+    @Test
+    fun theDurationOfAPourIsCutDownAndNeverRoundedUp() {
+        assertEquals(1290, SipEngine.blendDuration(1500, 1, 1080, 1))
+        assertEquals(1079, SipEngine.blendDuration(1200, 1, 959, 1))
+    }
+
+    @Test
+    fun everyEffectBlendsOnItsOwn() {
+        val blended = SipEngine.blendDuration(
+            mapOf("REGENERATION" to 1200, "RESISTANCE" to 600),
+            1,
+            mapOf("REGENERATION" to 600, "SPEED" to 300),
+            1
+        )
+
+        assertEquals(mapOf("REGENERATION" to 900, "RESISTANCE" to 300, "SPEED" to 150), blended)
+    }
+
+    @Test
     fun theSameQualitySurvivesAPour() {
         assertEquals(QualityTier.ARTISAN, SipEngine.blendQuality(QualityTier.ARTISAN, QualityTier.ARTISAN))
         assertEquals(QualityTier.WEAK, SipEngine.blendQuality(QualityTier.WEAK, QualityTier.WEAK))

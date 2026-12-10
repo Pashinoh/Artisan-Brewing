@@ -195,7 +195,13 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
         val base = if (vesselEmpty) {
             bottlePortion.baseDurationTicks
         } else {
-            vesselPortion.baseDurationTicks
+            // The dose of a mix is the weighted average of the doses it holds.
+            SipEngine.blendDuration(
+                vesselPortion.baseDurationTicks,
+                vesselPortion.sipsLeft,
+                bottlePortion.baseDurationTicks,
+                preset.sipsPerBottle
+            )
         }
         val portion = PortionState(preset.id, poured.sipsLeft, poured.sipsTotal, base)
         // The brew keeps its own payload, so the quality and the effects of the
@@ -232,7 +238,8 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
      *
      * The score of the vessel is the average of both scores, weighted by the
      * doses, and the quality follows the weaker of the two brews. The precision
-     * bonus follows the blended score of an artisan brew.
+     * bonus follows the blended score of an artisan brew, and a vessel that
+     * was diluted to the weak tier carries no bonus at all.
      */
     private fun blend(
         vessel: BrewPayload,
