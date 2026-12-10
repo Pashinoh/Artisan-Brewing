@@ -124,4 +124,5 @@
 - [x] 15.2 Release six motes of daylight and three wisps 0.35 blocks in front of the frame and play the inhale at volume 0.85 — verify: the listener test asserts the particle types, the counts, the spell and dust data, and the offset
 - [x] 15.3 Answer an unknown recipe with a readable name and a warm amber color — verify: the listener test asserts the name of an unknown recipe and the amber color of the mote
 - [x] 15.4 Hold the feedback back for 500 milliseconds per player — verify: the listener test asserts that a second click inside the cooldown releases no mote and no cue, and that the answer returns after the cooldown
-- [x] 15.5 Ship the pipeline — verify: `.github\workflows\ci.yml` runs the build, the jar audit, the spec validation, the parallel smoke test on Paper 26.1.2, 26.2, and 26.3, and the attested release for a `v*` tag
+- [x] 15.5 Ship the pipeline — verify: `.github\workflows\ci.yml` runs the build, the jar audit, and the spec validation on Linux, the build on Windows, and the parallel smoke test on Paper 26.1.2, 26.2, and 26.3, and it never publishes a release
+- [x] 15.6 Run the scripts on Linux and on Windows — verify: `.gitattributes` keeps `gradlew` and `*.sh` on LF and `*.bat` on CRLF, `gradlew` is executable in git, and the scripts build every path with `Join-Path`

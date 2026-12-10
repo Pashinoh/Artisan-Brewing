@@ -76,4 +76,5 @@ Artisan Brewing is released under the GNU General Public License v3.0 — see [L
 ## Development
 
 The build, the jar audit, the spec validation, and the smoke test on Paper 26.1.2, 26.2, and 26.3
-run on every push and pull request, and a `v*` tag publishes the release.
+run on every push and pull request, on Linux and on Windows. A release is published by hand from the
+verified artifact.

@@ -217,7 +217,7 @@ A material-only ingredient list was rejected because it cannot express an upgrad
 - **The blended score is cut down, so a vessel drifts downward as it is filled.** A vessel that receives bottles of a slightly better score never rises above the score it already had. That is the price of never promoting a brew by a rounding, and it is the reason the rule is stated as a floor rather than as an average.
 - **A different quality dilutes a vessel to the weak tier.** When a brew of a different quality is poured into a vessel, the vessel becomes `QualityTier.WEAK` and loses its potency bonus. Two artisan brews keep the artisan tier, and their potency bonus follows the blended score.
 - **A rapid click is silent on the second click.** A player who clicks twice in half a second sees the answer once, which keeps the screen calm and the cue quiet, and the frame still stays locked.
-- **The CI pipeline runs on `windows-latest`, the three Paper versions run in parallel, and the release job only runs for a `v*` tag, so a broken tag never publishes a jar.**
+- **The CI pipeline runs on Linux and on Windows, the three Paper versions run in parallel, and the workflow only reads the repository, so a release is published by hand from the verified artifact.**
 
 ## Migration Plan
 
@@ -233,7 +233,7 @@ Rolling back to v0.8.0 leaves vessels in the world as potions that the old plugi
 
 ## CI Pipeline
 
-The GitHub Actions pipeline has three jobs: `verify`, `smoke-test`, and `release`. The `verify` job runs on `windows-latest`, validates the Gradle wrapper, uses Temurin JDK 25, builds with `.\gradlew.bat build --no-daemon`, audits the jar, and validates the specs with OpenSpec on Node 22. The `smoke-test` job needs `verify` and runs a matrix of Paper 26.1.2, 26.2, and 26.3 in parallel, with the fail-fast switch off. The `release` job needs both and runs only for a tag that starts with `v`; it asks for `contents: write`, `id-token: write`, and `attestations: write`, writes `SHA256SUMS.txt`, attests the build provenance, and publishes the release with the jar and the checksum file. The workflow only reads the repository outside the release job. A newer run for the same ref cancels the older one, except on `main` and on the tags.
+The GitHub Actions pipeline has two jobs: `verify` and `smoke-test`. The `verify` job runs on a matrix of `ubuntu-latest` and `windows-latest` with the fail-fast switch off; the Linux leg builds with `./gradlew build --no-daemon`, audits the jar with `pwsh -File scripts/audit-jar.ps1`, validates the specs with OpenSpec on Node 22, and uploads the jar as the `plugin-jar` artifact, and the Windows leg builds with `.\gradlew.bat build --no-daemon`. The `smoke-test` job needs `verify`, runs on `ubuntu-latest`, and tests Paper 26.1.2, 26.2, and 26.3 in parallel. The workflow asks for `contents: read` only: there is no tag trigger, no release job, and no bot, so a release is published by hand from the artifact. A newer run for the same ref cancels the older one, except on `main`.
 
 ## Open Questions
 

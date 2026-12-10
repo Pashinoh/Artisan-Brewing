@@ -36,4 +36,4 @@ A brewed bottle today is a single dose: drinking it ends the brew, there is no w
 - **Tests**: new unit tests for `SipEngine`, `VesselRegistry`, the v0.8.5 payload parsing, and the shipped vessel presets; the existing suite keeps passing.
 - **Runtime**: no new dependency, no NMS, no deprecated Paper API, and the payload schema version stays `1`.
 - **Documentation**: `docs/DESIGN.md`, `README.md`, and `CONTRIBUTING.md` describe the vessels file, the sip rules, the aroma inspection, and the contribution workflow.
-- **CI pipeline**: the build with the jar audit, the spec validation, the parallel smoke test on Paper 26.1.2, 26.2, and 26.3, and the attested release with a checksum file for every `v*` tag.
+- **CI pipeline**: the build, the jar audit, the spec validation, and the parallel smoke test on Paper 26.1.2, 26.2, and 26.3 run on Linux and on Windows for every push and pull request; a release is published by hand from the verified artifact.

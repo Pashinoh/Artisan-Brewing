@@ -62,8 +62,8 @@ A bottle becomes a portion, a portion can be smelled, and the vessel decides the
   Water and brew never share a vessel. An empty vessel grants no effect and cannot be drunk.
   The brewing station refuses a vessel with a hint to bottle the brew first.
 - **CI pipeline.** GitHub Actions runs the build, the jar audit, the spec validation, and the smoke
-  test on Paper 26.1.2, 26.2, and 26.3 for every push and pull request; a `v*` tag publishes the
-  attested release with a checksum file.
+  test on Paper 26.1.2, 26.2, and 26.3 for every push and pull request, on Linux and on Windows. A
+  release is published by hand from the verified artifact.
 
 ## v0.9.0 — *Terroir & Mortar* `[Planned]`
 

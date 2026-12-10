@@ -66,8 +66,8 @@ decision per click.
 - The `is_water` flag in the payload `ext` indicates when a vessel holds clean water.
 - The project version is `0.8.5`; the artifact is `artisan-brewing-0.8.5.jar`.
 - The build, the jar audit, the spec validation, and the smoke test on Paper 26.1.2, 26.2, and 26.3
-  now run on GitHub Actions for every push and pull request, and a `v*` tag publishes the release with
-  a checksum file and a build attestation.
+  now run on GitHub Actions on Linux and on Windows for every push and pull request. A release is
+  published by hand from the verified artifact; the workflow only reads the repository.
 
 ### Added
 

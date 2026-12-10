@@ -269,7 +269,7 @@ Gameplay that cannot be asserted from a unit test — the ruin path, the graduat
 
 ## CI Pipeline
 
-The GitHub Actions pipeline has three jobs. The `verify` job runs on `windows-latest`, checks Gradle wrapper validation, uses Temurin JDK 25, builds with `.\gradlew.bat build --no-daemon`, audits the jar, and validates OpenSpec with Node 22. The `smoke-test` job needs `verify` and runs a matrix of Paper 26.1.2, 26.2, and 26.3 in parallel (fail-fast disabled). The `release` job (only for tags matching `v*`) asks for `contents: write`, `id-token: write`, and `attestations: write`, produces a SHA256 checksum, and publishes an attested release with the jar and checksum file. A newer run for the same ref cancels the older one, except on `main` and on the tags.
+The GitHub Actions pipeline has two jobs and read-only permissions. The `verify` job runs on a matrix of `ubuntu-latest` and `windows-latest` (fail-fast disabled): the Linux leg builds with `./gradlew build --no-daemon`, audits the jar with `pwsh -File scripts/audit-jar.ps1`, validates the specs with OpenSpec on Node 22, and uploads the jar as the `plugin-jar` artifact for seven days, while the Windows leg builds with `.\gradlew.bat build --no-daemon` and proves the build and the test suite on Windows. The `smoke-test` job needs `verify`, runs on `ubuntu-latest`, and tests Paper 26.1.2, 26.2, and 26.3 in parallel. The workflow only reads the repository: there is no tag trigger, no release job, and no bot, so a release is published by hand from the artifact. A newer run for the same ref cancels the older one, except on `main`.
 
 ## A. Appendix — Paper 26.x compatibility
 
