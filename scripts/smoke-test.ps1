@@ -1,7 +1,10 @@
 # Smoke Test Script for Artisan Brewing Plugin
 # Tests plugin loading on PaperMC versions 26.1.2, 26.2, 26.3
 param(
-    [string[]]$Versions = @("26.1.2", "26.2", "26.3")
+    [string[]]$Versions = @("26.1.2", "26.2", "26.3"),
+    # Where the Paper jars and the run folders live. The CI passes the temp
+    # folder of the runner, so the downloaded jars can be cached between runs.
+    [string]$CacheRoot = "$env:LOCALAPPDATA\Temp\opencode\paper-smoke"
 )
 
 $ErrorActionPreference = "Stop"
@@ -21,7 +24,7 @@ if (-not $PluginJars) {
 $PluginJarPath = $PluginJars[0].FullName
 Write-Host "Using plugin jar: $PluginJarPath"
 
-$BaseCacheDir = "$env:LOCALAPPDATA\Temp\opencode\paper-smoke"
+$BaseCacheDir = $CacheRoot
 $BasePort = 25565
 $AllPassed = $true
 $Results = @()
