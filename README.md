@@ -33,7 +33,8 @@ thermal-extraction brewing station. No client mod, no resource pack, no NMS.
   or an idle cauldron with an empty vessel to scoop water; right-click a cauldron with a water
   vessel to pour it back. One click moves liquid once.
 - Right-click an item frame that holds a brewed drink to smell it: six motes of daylight and three
-  wisps in the tint of the recipe, an inhale, and a hint on the Action Bar. A sneaking player keeps
+  wisps in the tint of the recipe, and a hint on the Action Bar. The inspection is visual only and
+  makes no sound. A sneaking player keeps
   the vanilla frame behavior and rotates the frame if it holds a brew. A rapid click is answered once,
   and the frame never rotates on its own.
 - Pouring into or scooping into a vessel that holds the opposite liquid type is refused with a

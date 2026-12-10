@@ -22,7 +22,7 @@ decision per click.
 - A rapid click is answered once: the frame stays locked, but the motes, the wisps, the cue, and the
   hint wait 500 milliseconds before they answer again.
 - The answer is visible: six motes of daylight and three wisps float 0.35 blocks in front of the frame,
-  and the inhale plays at volume 0.85.
+  and the inspection is visual only, so it makes no sound.
 - The answer never falls silent: the recipe is found without regard to case, and a recipe the registry
   does not know answers with a readable name and a warm amber color.
 - The aroma hint reads `Aroma: <recipe> • <tier> • <heat>`.

@@ -123,7 +123,7 @@ The brewing station never sees a vessel as an ingredient — it refuses a vessel
 
 ### 2.7 Aroma inspection
 
-Right-clicking an `ITEM_FRAME` or `GLOW_ITEM_FRAME` that holds a brewed drink shows six `Particle.DUST` motes and three `Particle.EFFECT` wisps 0.35 blocks in front of the frame with a spread of 0.12, plays `Sound.ENTITY_PLAYER_BREATH` at volume 0.85 and pitch 1.1, and shows a hint on the Action Bar. The recipe is found without regard to case, and an unknown recipe answers with a readable name and the warm amber color `#D9822B`. The hint is shown even when the messages file of the server is older or empties the key.
+Right-clicking an `ITEM_FRAME` or `GLOW_ITEM_FRAME` that holds a brewed drink shows six `Particle.DUST` motes and three `Particle.EFFECT` wisps 0.35 blocks in front of the frame with a spread of 0.12 and shows a hint on the Action Bar. The inspection is visual only: it plays no sound. The recipe is found without regard to case, and an unknown recipe answers with a readable name and the warm amber color `#D9822B`. The hint is shown even when the messages file of the server is older or empties the key.
 
 The frame change event alone answers the click. A per-player cooldown of 500 milliseconds (measured with `System.nanoTime()`, a fastutil map, a lazy sweep, no scheduled tasks) holds back the feedback only: a rapid click keeps the frame locked but releases no motes, no wisps, no cue, and no hint a second time. The Action Bar hint is sent while `HudPriorityLock` holds the line for 1.5 seconds (30 ticks) for `player.uniqueId`, before the send, so `CauldronVisualTask` cannot overwrite the hint on the next tick with the status of a brewing station.
 

@@ -164,7 +164,7 @@ The recipe is looked up case-insensitively. When the registry does not know the 
 
 The built-in fallback of the message configuration is the text `<gray>Aroma:</gray> <recipe> <dark_gray>•</dark_gray> <tier> <dark_gray>•</dark_gray> <heat>`. A missing AND an empty `aroma.hint` in the messages file of the server fall back to the packaged text and then to that built-in text. Every `aroma.*` key is treated that way.
 
-The visible answer: 6 `Particle.DUST` motes with the data `Particle.DustOptions(color, 1.35f)` and 3 `Particle.EFFECT` wisps with the data `Particle.Spell(color, 1.0f)`, spawned at `frame.location.clone().add(frame.facing.direction.multiply(0.35))` with a spread of `0.12` on each axis. The cue: `Sound.ENTITY_PLAYER_BREATH` at volume `0.85` and pitch `1.1`, played at the frame location. The numbers live in `SensoryCues` (`AROMA_DUST_COUNT`, `AROMA_DUST_SIZE`, `AROMA_WISP_COUNT`, `AROMA_OFFSET`, `AROMA_SPREAD`, `AROMA_VOLUME`, `AROMA_PITCH`, `AROMA_COOLDOWN_NANOS`).
+The visible answer: 6 `Particle.DUST` motes with the data `Particle.DustOptions(color, 1.35f)` and 3 `Particle.EFFECT` wisps with the data `Particle.Spell(color, 1.0f)`, spawned at `frame.location.clone().add(frame.facing.direction.multiply(0.35))` with a spread of `0.12` on each axis. The inspection is visual only, so it plays no sound. The numbers live in `SensoryCues` (`AROMA_DUST_COUNT`, `AROMA_DUST_SIZE`, `AROMA_WISP_COUNT`, `AROMA_OFFSET`, `AROMA_SPREAD`, `AROMA_COOLDOWN_NANOS`).
 
 Rotation of a framed brew is cancelled at `EventPriority.LOWEST` with `ignoreCancelled = true`, unless the player sneaks. This prevents a player from turning an aromatic brew to face the wall.
 

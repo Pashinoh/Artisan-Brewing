@@ -45,7 +45,7 @@
 ## 7. Aroma inspection
 
 - [x] 7.1 Add `listener/AromaInspectListener.kt` that answers `PlayerItemFrameChangeEvent` for an item frame or a glowing item frame that holds an item with a valid payload, cancelling the rotation — verify: a test asserts that the rotation of a framed brew is cancelled and that the rotation of a frame without a brew is not
-- [x] 7.2 Release six motes of daylight and three wisps, and play the inhale at volume 0.85 — verify: the test asserts the particle count and the sound of the answer
+- [x] 7.2 Release six motes of daylight and three wisps, and play no sound — verify: the test asserts the particle count and that no sound is played
 - [x] 7.3 Show the aroma hint in the Action Bar for 1.5 seconds through `HudPriorityLock`, naming the display name of the recipe, the qualitative tier cue, and the heat source, and carrying no number — verify: a test asserts the content of the hint and that no second count is in it
 - [x] 7.4 Leave a sneaking player alone, so that the frame still rotates and the interaction is not cancelled — verify: a test asserts that a sneaking click is not answered and not cancelled
 - [x] 7.5 Handle `PlayerItemFrameChangeEvent` at `EventPriority.LOWEST` with `ignoreCancelled = true`: cancel rotation of a frame that holds a brew unless the player sneaks — verify: tests assert rotation is cancelled for a brew, allowed for empty vessel, allowed for sneaking player
@@ -111,7 +111,7 @@
 
 ## 14. The release of v0.8.5
 
-- [x] 14.1 Release six motes of daylight and three wisps 0.35 blocks in front of the frame and play the inhale at volume 0.85 — verify: `AromaInspectListenerTest` asserts the particle types, the counts, the spell and dust data, and the offset
+- [x] 14.1 Release six motes of daylight and three wisps 0.35 blocks in front of the frame and play no sound — verify: `AromaInspectListenerTest` asserts the particle types, the counts, the spell and dust data, the offset, and that no sound is played
 - [x] 14.2 Hold the answer back for 500 milliseconds per player — verify: the listener test asserts that a second click inside the cooldown releases no mote and no cue, and that the answer returns after the cooldown
 - [x] 14.3 Send the hint while the HUD lock holds the line for 1.5 seconds — verify: the listener test asserts that the HUD is held after the answer
 - [x] 14.4 Never let the aroma hint go silent — verify: the listener test asserts that a missing and a blank aroma hint still render the hint
@@ -121,8 +121,9 @@
 ## 15. The visible aroma and the pipeline
 
 - [x] 15.1 Answer the click from the frame change event alone — verify: `AromaInspectListenerTest` asserts that the rotation of a framed brew is cancelled and that the rotation of a frame without a brew is not
-- [x] 15.2 Release six motes of daylight and three wisps 0.35 blocks in front of the frame and play the inhale at volume 0.85 — verify: the listener test asserts the particle types, the counts, the spell and dust data, and the offset
+- [x] 15.2 Release six motes of daylight and three wisps 0.35 blocks in front of the frame and play no sound — verify: the listener test asserts the particle types, the counts, the spell and dust data, the offset, and that no sound is played
 - [x] 15.3 Answer an unknown recipe with a readable name and a warm amber color — verify: the listener test asserts the name of an unknown recipe and the amber color of the mote
 - [x] 15.4 Hold the feedback back for 500 milliseconds per player — verify: the listener test asserts that a second click inside the cooldown releases no mote and no cue, and that the answer returns after the cooldown
 - [x] 15.5 Ship the pipeline — verify: `.github\workflows\ci.yml` runs the build, the jar audit, and the spec validation on Linux, the build on Windows, and the parallel smoke test on Paper 26.1.2, 26.2, and 26.3, and it never publishes a release
 - [x] 15.6 Run the scripts on Linux and on Windows — verify: `.gitattributes` keeps `gradlew` and `*.sh` on LF and `*.bat` on CRLF, `gradlew` is executable in git, and the scripts build every path with `Join-Path`
+- [x] 15.7 Run the pipeline once per pull request — verify: `on.push` is limited to `main`, so a push to a branch runs only the pull request pipeline

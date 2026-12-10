@@ -7,19 +7,19 @@ Establishing the diegetic smell of a brewed drink: what a right click on an item
 ## ADDED Requirements
 
 ### Requirement: A framed brew can be smelled
-The system SHALL answer a right click on an `ITEM_FRAME` or a `GLOW_ITEM_FRAME` that holds an item with a valid brewing payload by cancelling the rotation of that frame, releasing six motes of daylight and three subtle wisps in the tint of the recipe of that brew, and playing an audible inhale cue.
+The system SHALL answer a right click on an `ITEM_FRAME` or a `GLOW_ITEM_FRAME` that holds an item with a valid brewing payload by cancelling the rotation of that frame and releasing six motes of daylight and three subtle wisps in the tint of the recipe of that brew. The answer SHALL be visual only: the system SHALL NOT play a sound during the inspection.
 
 #### Scenario: A framed brew is smelled
 - **WHEN** a player right-clicks an `ITEM_FRAME` that holds a brewed bottle
-- **THEN** the rotation is cancelled, six motes of daylight and three wisps in the tint of the recipe appear in front of the frame, and an inhale cue plays
+- **THEN** the rotation is cancelled, six motes of daylight and three wisps in the tint of the recipe appear in front of the frame, and no sound is played
 
 #### Scenario: A glowing frame is smelled
 - **WHEN** a player right-clicks a `GLOW_ITEM_FRAME` that holds a brewed bottle
-- **THEN** the rotation is cancelled and the same motes, wisps, and inhale cue answer the click
+- **THEN** the rotation is cancelled and the same motes and wisps answer the click
 
 #### Scenario: A frame without a brew is untouched
 - **WHEN** a player right-clicks an item frame that holds an item without a valid brewing payload
-- **THEN** the rotation is not cancelled and no mote, no wisp, and no cue play
+- **THEN** the rotation is not cancelled and no mote and no wisp play
 
 #### Scenario: The mote carries the color of the recipe
 - **WHEN** a framed brew is smelled
@@ -37,18 +37,18 @@ The system SHALL look the recipe of a framed brew up without regard to case and 
 - **THEN** the hint names the recipe of the registry
 
 ### Requirement: One click answers once
-The system SHALL answer a click on a frame that holds a brew with the motes, the wisps, the cue, and the Action Bar hint exactly once, because the inspection listens to the frame change event alone.
+The system SHALL answer a click on a frame that holds a brew with the motes, the wisps, and the Action Bar hint exactly once, because the inspection listens to the frame change event alone.
 
 #### Scenario: One click smells once
 - **WHEN** a player right-clicks a frame that holds a brewed bottle
-- **THEN** the motes, the wisps, and the inhale cue play once and not twice
+- **THEN** the motes and the wisps appear once and not twice
 
 ### Requirement: A rapid click is not answered twice
-The system SHALL answer a player at most once every five hundred milliseconds, so that a rapid right click keeps the frame locked without repeating the motes, the wisps, and the inhale.
+The system SHALL answer a player at most once every five hundred milliseconds, so that a rapid right click keeps the frame locked without repeating the motes and the wisps.
 
-#### Scenario: A rapid click is silent
+#### Scenario: A rapid click is not answered again
 - **WHEN** a player right-clicks a frame that holds a brew twice within five hundred milliseconds
-- **THEN** the second click is cancelled and no mote, no wisp, and no cue play
+- **THEN** the second click is cancelled and no mote and no wisp play
 
 ### Requirement: A framed brew never rotates
 The system SHALL cancel a rotation of an item frame that holds a brew, so that the aroma of the brew cannot be turned to the wall, and SHALL leave the rotation to a sneaking player.
@@ -85,7 +85,7 @@ The system SHALL NOT answer a sneaking player, so that placing and rotating a fr
 
 #### Scenario: A sneaking player rotates the frame
 - **WHEN** a sneaking player right-clicks an item frame that holds a brewed bottle
-- **THEN** the rotation is not cancelled, no mote, no wisp, and no cue play, and the frame rotates as in vanilla
+- **THEN** the rotation is not cancelled, no mote and no wisp play, and the frame rotates as in vanilla
 
 ### Requirement: The aroma inspection is event driven
 The system SHALL answer the aroma inspection only from the frame change event of the player, and SHALL NOT answer it from the entity interaction events and SHALL NOT scan the world for frames or for brewed items.
@@ -99,7 +99,7 @@ The system SHALL leave a frame that holds a vessel without a brew alone, so that
 
 #### Scenario: A frame with an empty vessel is untouched
 - **WHEN** a player right-clicks an item frame that holds an empty vessel
-- **THEN** the rotation is not cancelled and no mote, no wisp, and no cue play
+- **THEN** the rotation is not cancelled and no mote and no wisp play
 
 ### Requirement: The aroma hint is always available
 The system SHALL provide the aroma hint as a built-in fallback of the message configuration, so that the hint is shown even when the messages file of the server predates it or empties it.

@@ -44,12 +44,12 @@ A bottle becomes a portion, a portion can be smelled, and the vessel decides the
 
 - **Multi-Sip.** `sips_left` and `sips_total` in the payload `ext`. A sip is one full dose, so the effect time of a drink is never divided and never cut down. The lore shows pips (`◉` for remaining, `○` for consumed), never seconds, and the number of pips of a vessel is the capacity of its preset.
 - **Aroma Inspection.** Right-clicking an `ITEM_FRAME` or `GLOW_ITEM_FRAME` that holds a brewed drink
-  shows six motes of daylight and three wisps in the tint of the recipe, plays an inhale at volume
-  0.85, and shows a hint on the Action Bar. The frame never rotates unless the player sneaks. A rapid
+  shows six motes of daylight and three wisps in the tint of the recipe and shows a hint on the Action
+  Bar. The inspection is visual only and makes no sound. The frame never rotates unless the player sneaks. A rapid
   click is answered once, a 500 millisecond cooldown holds the feedback back while the frame stays
   locked, an unknown recipe answers with a readable name and a warm amber color, and the built-in
   fallback ensures the hint is shown even when the server's messages file predates the key or empties
-  it. The answer comes from the frame change event alone, so the motes, the wisps, the cue, and the
+  it. The answer comes from the frame change event alone, so the motes, the wisps, and the
   hint can never be answered twice for one click.
 - **Vessels.** The shipped `vessels.yml` defines two presets: `carafe` (at most 3 sips, 1 sip per
   poured bottle) and `travelers_flask` (at most 6 sips, 1 sip per poured bottle). Each has a crafting
