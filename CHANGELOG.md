@@ -14,13 +14,18 @@ decision per click.
 
 ### Fixed
 
-- The aroma wisps carry the spell data of the recipe, so the particle no longer fails with an invalid
-  data type and the inspection no longer breaks the interaction.
-- One click on a frame answers once: the interaction is cancelled for the main hand, for the off hand,
-  and for the at-entity variant, but the wisps and the cue play only for the main hand, and a frame
-  that holds a vessel without a brew is left alone.
-- A rapid click is answered once: the frame stays locked, but the wisps, the cue, and the hint wait
-  500 milliseconds before they answer again.
+- The aroma motes and wisps carry the particle data of the recipe, so the color of the recipe shows on
+  the particles, and the inspection no longer breaks the interaction.
+- One click on a frame answers once: the answer comes from the frame change event alone, so the motes,
+  the wisps, the cue, and the hint can never be answered twice for one click, and a frame that holds
+  a vessel without a brew is left alone.
+- A rapid click is answered once: the frame stays locked, but the motes, the wisps, the cue, and the
+  hint wait 500 milliseconds before they answer again.
+- The answer is visible: six motes of daylight and three wisps float 0.35 blocks in front of the frame,
+  and the inhale plays at volume 0.85.
+- The answer never falls silent: the recipe is found without regard to case, and a recipe the registry
+  does not know answers with a readable name and a warm amber color.
+- The aroma hint reads `Aroma: <recipe> • <tier> • <heat>`.
 - The aroma hint is never silent: a missing or an empty `aroma.hint` in the messages file of the
   server falls back to the packaged text and then to the built-in text.
 - The hint owns the Action Bar for 1.5 seconds: it is sent while the HUD lock holds the line, so the
@@ -59,9 +64,10 @@ decision per click.
   brew first.
 - A different quality dilutes a vessel to the weak tier when the recipe matches.
 - The `is_water` flag in the payload `ext` indicates when a vessel holds clean water.
-- The aroma answer releases four wisps 0.25 blocks in front of the frame, so the wisps no longer
-  clip into the wall block, and the inhale plays at volume 0.5 instead of 0.25.
 - The project version is `0.8.5`; the artifact is `artisan-brewing-0.8.5.jar`.
+- The build, the jar audit, the spec validation, and the smoke test on Paper 26.1.2, 26.2, and 26.3
+  now run on GitHub Actions for every push and pull request, and a `v*` tag publishes the release with
+  a checksum file and a build attestation.
 
 ### Added
 

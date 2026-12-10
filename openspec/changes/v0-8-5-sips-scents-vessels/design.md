@@ -154,19 +154,19 @@ Each preset declares a list of materials. The recipe is a shapeless recipe under
 
 The recipes are registered when the plugin is enabled and after every configuration reload, and the recipes of presets that are no longer loaded are removed first, so a reload never leaves a duplicate or an orphaned recipe behind. Every recipe is removed on disable.
 
-### Decision 10: The aroma inspection is an entity interaction, not a scan
+### Decision 10: The aroma inspection is a frame change, not a scan
 
-`PlayerInteractEntityEvent` is the only source of the inspection. The listener looks at the entity, checks that it is an item frame or a glowing item frame, reads the item inside the frame, and answers with the wisps, the cue, and the Action Bar hint.
+The frame change event alone answers the click. The handler at `AromaInspectListener` is a single `@EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true) fun onItemFrameChange(event: PlayerItemFrameChangeEvent)`. There is no `PlayerInteractEntityEvent` or `PlayerInteractAtEntityEvent` handler, and the listener never scans the world.
 
-**Answer details.** The answer releases four wisps at an offset of 0.25 blocks in front of the frame along `frame.facing.direction` (the offset prevents the wisps from clipping into the wall block), the inhale plays at volume 0.5, and a per-player cooldown of 500 milliseconds (measured with `System.nanoTime()`) holds the answer back while the frame stays locked. The Action Bar hint is sent while the HUD lock holds the line for 1.5 seconds (30 ticks) for `player.uniqueId`, so `CauldronVisualTask` cannot overwrite the hint on the next tick with the status of a brewing station. The message configuration provides a built-in fallback: when the server file misses the `aroma.hint` key or empties it, the packaged messages are checked, then `MessageConfig` supplies its built-in text.
+The handler returns without cancelling when the action is not `ROTATE`, when the player sneaks, when the item carries no brewing payload, or when the payload has no recipe id (an empty custom vessel and a non-brew item stay untouched). Otherwise the rotation is cancelled (`event.isCancelled = true`), so the frame never turns while it shows a brew. A per-player cooldown of 500 milliseconds (measured with `System.nanoTime()`, a fastutil map, a lazy sweep, no scheduled tasks) holds back the feedback only: a rapid click keeps the frame locked but releases no motes, no wisps, no cue, and no hint a second time.
 
-A sneaking player is not answered at all and the interaction is not cancelled, so placing and rotating a frame keeps working. A frame that holds something without a valid payload is left alone, and so is a frame that holds a vessel without a brew, because an empty vessel has no recipe to name.
+The recipe is looked up case-insensitively. When the registry does not know the recipe id, the answer still completes: the hint names the recipe in readable words (the id split on `_`, `-`, and spaces, each word capitalized) and the color is the warm amber `#D9822B`. The Action Bar hint is sent while `HudPriorityLock` holds the line for 1.5 seconds (30 ticks) for `player.uniqueId`, before the send, so `CauldronVisualTask` cannot overwrite the hint on the next tick with the status of a brewing station.
 
-The answer is given once per click. Paper reports a right click on an entity twice, once as `PlayerInteractEntityEvent` and once as `PlayerInteractAtEntityEvent`. The listener ignores the at-entity variant and cancels the interaction for both the main hand and the off hand. The feedback (wisps, cue, Action Bar hint) is emitted exactly once, only when the event is NOT a `PlayerInteractAtEntityEvent` and the hand is `EquipmentSlot.HAND`. The wisps are `Particle.Spell` particles that carry the color of the recipe as their data, because the spell particle is the vanilla particle that takes a color.
+The built-in fallback of the message configuration is the text `<gray>Aroma:</gray> <recipe> <dark_gray>•</dark_gray> <tier> <dark_gray>•</dark_gray> <heat>`. A missing AND an empty `aroma.hint` in the messages file of the server fall back to the packaged text and then to that built-in text. Every `aroma.*` key is treated that way.
 
-Additionally, rotation of a frame that holds a brew is cancelled at `EventPriority.LOWEST` with `ignoreCancelled = true`, unless the player sneaks. This prevents a player from turning an aromatic brew to face the wall.
+The visible answer: 6 `Particle.DUST` motes with the data `Particle.DustOptions(color, 1.35f)` and 3 `Particle.EFFECT` wisps with the data `Particle.Spell(color, 1.0f)`, spawned at `frame.location.clone().add(frame.facing.direction.multiply(0.35))` with a spread of `0.12` on each axis. The cue: `Sound.ENTITY_PLAYER_BREATH` at volume `0.85` and pitch `1.1`, played at the frame location. The numbers live in `SensoryCues` (`AROMA_DUST_COUNT`, `AROMA_DUST_SIZE`, `AROMA_WISP_COUNT`, `AROMA_OFFSET`, `AROMA_SPREAD`, `AROMA_VOLUME`, `AROMA_PITCH`, `AROMA_COOLDOWN_NANOS`).
 
-Scanning the world for frames was rejected outright: it would cost a task tick for a feature that only makes sense in the moment of a click.
+Rotation of a framed brew is cancelled at `EventPriority.LOWEST` with `ignoreCancelled = true`, unless the player sneaks. This prevents a player from turning an aromatic brew to face the wall.
 
 ### Decision 11: The public surface is one interface and one event
 
@@ -217,6 +217,7 @@ A material-only ingredient list was rejected because it cannot express an upgrad
 - **The blended score is cut down, so a vessel drifts downward as it is filled.** A vessel that receives bottles of a slightly better score never rises above the score it already had. That is the price of never promoting a brew by a rounding, and it is the reason the rule is stated as a floor rather than as an average.
 - **A different quality dilutes a vessel to the weak tier.** When a brew of a different quality is poured into a vessel, the vessel becomes `QualityTier.WEAK` and loses its potency bonus. Two artisan brews keep the artisan tier, and their potency bonus follows the blended score.
 - **A rapid click is silent on the second click.** A player who clicks twice in half a second sees the answer once, which keeps the screen calm and the cue quiet, and the frame still stays locked.
+- **The CI pipeline runs on `windows-latest`, the three Paper versions run in parallel, and the release job only runs for a `v*` tag, so a broken tag never publishes a jar.**
 
 ## Migration Plan
 
@@ -229,6 +230,10 @@ None of the stored data is rewritten. The payload schema version stays `1`, and 
 - The new `is_water` flag in `ext` is absent for v0.8.0 bottles and bottles that hold brews, and those are read as not-water vessels.
 
 Rolling back to v0.8.0 leaves vessels in the world as potions that the old plugin does not recognize. Their payload still parses, because the version is unchanged, and the old plugin treats them as ordinary bottles.
+
+## CI Pipeline
+
+The GitHub Actions pipeline has three jobs: `verify`, `smoke-test`, and `release`. The `verify` job runs on `windows-latest`, validates the Gradle wrapper, uses Temurin JDK 25, builds with `.\gradlew.bat build --no-daemon`, audits the jar, and validates the specs with OpenSpec on Node 22. The `smoke-test` job needs `verify` and runs a matrix of Paper 26.1.2, 26.2, and 26.3 in parallel, with the fail-fast switch off. The `release` job needs both and runs only for a tag that starts with `v`; it asks for `contents: write`, `id-token: write`, and `attestations: write`, writes `SHA256SUMS.txt`, attests the build provenance, and publishes the release with the jar and the checksum file. The workflow only reads the repository outside the release job. A newer run for the same ref cancels the older one, except on `main` and on the tags.
 
 ## Open Questions
 

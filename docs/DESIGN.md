@@ -123,13 +123,13 @@ The brewing station never sees a vessel as an ingredient — it refuses a vessel
 
 ### 2.7 Aroma inspection
 
-Right-clicking an `ITEM_FRAME` or `GLOW_ITEM_FRAME` that holds a brewed drink releases four subtle wisps in the tint of the recipe, plays an inhale, and shows a qualitative hint on the Action Bar for 1.5 seconds (the display name of the recipe, the tier, the heat source, no numbers). A sneaking player is not answered; the frame retains its vanilla behavior for placing and rotation. The inspection runs only from the interaction event; the plugin never scans the world for frames.
+Right-clicking an `ITEM_FRAME` or `GLOW_ITEM_FRAME` that holds a brewed drink shows six `Particle.DUST` motes and three `Particle.EFFECT` wisps 0.35 blocks in front of the frame with a spread of 0.12, plays `Sound.ENTITY_PLAYER_BREATH` at volume 0.85 and pitch 1.1, and shows a hint on the Action Bar. The recipe is found without regard to case, and an unknown recipe answers with a readable name and the warm amber color `#D9822B`. The hint is shown even when the messages file of the server is older or empties the key.
 
-The wisps are `Particle.Spell` particles that carry the color of the recipe as their data. They float 0.25 blocks in front of the frame, far enough to stay clear of the wall block the frame hangs on, and the inhale plays at volume 0.5 so it is audible without being loud. One click answers once: Paper reports a right click on an entity both as `PlayerInteractEntityEvent` and as `PlayerInteractAtEntityEvent`. The interaction is cancelled for the main hand, for the off hand, and for the at-entity variant, but the feedback belongs to the main hand of the click only, so the wisps are released once and not twice. A frame that holds a vessel without a brew is left alone, because an empty vessel has no recipe to name.
+The frame change event alone answers the click. A per-player cooldown of 500 milliseconds (measured with `System.nanoTime()`, a fastutil map, a lazy sweep, no scheduled tasks) holds back the feedback only: a rapid click keeps the frame locked but releases no motes, no wisps, no cue, and no hint a second time. The Action Bar hint is sent while `HudPriorityLock` holds the line for 1.5 seconds (30 ticks) for `player.uniqueId`, before the send, so `CauldronVisualTask` cannot overwrite the hint on the next tick with the status of a brewing station.
 
-A rapid click is answered once: the frame stays locked, but the wisps, the cue, and the hint wait 500 milliseconds before they answer the same player again. The answer is sent while the HUD lock holds the line for 1.5 seconds, so the status of a brewing station cannot overwrite the hint on the next tick.
+The built-in fallback ensures the aroma hint is shown even when the server's messages file predates the key or empties it: the fallback text is `<gray>Aroma:</gray> <recipe> <dark_gray>•</dark_gray> <tier> <dark_gray>•</dark_gray> <heat>`, and every `aroma.*` key is treated that way.
 
-Rotation of a framed brew is cancelled at `EventPriority.LOWEST` with `ignoreCancelled = true`, unless the player sneaks. The built-in fallback ensures the aroma hint is shown even when the server's messages file predates the key or empties it: `MessageConfig` always provides `aroma.hint` as a built-in default, server file wins, then packaged messages, then built-in.
+The handler returns without cancelling when the action is not `ROTATE`, when the player sneaks, when the item carries no brewing payload, or when the payload has no recipe id (an empty custom vessel and a non-brew item stay untouched). Otherwise the rotation is cancelled (`event.isCancelled = true`), so the frame never turns while it shows a brew. There is no `PlayerInteractEntityEvent` or `PlayerInteractAtEntityEvent` handler, and the listener never scans the world. The handler runs at `EventPriority.LOWEST` with `ignoreCancelled = true`.
 
 ### 2.8 Public API
 
@@ -259,13 +259,17 @@ The subcommands, recipe ids, tiers, and online players are offered by tab comple
 
 | Layer | Command |
 | :--- | :--- |
-| Pure unit tests (JUnit 5) — 248 tests | `.\gradlew.bat test --no-daemon` |
+| Pure unit tests (JUnit 5) — 244 tests | `.\gradlew.bat test --no-daemon` |
 | Build gate — warnings as errors, unused imports, jar packaging | `.\gradlew.bat build --no-daemon` |
 | Jar audit — no shaded libraries, no `net/minecraft` references | `powershell -ExecutionPolicy Bypass -File scripts\audit-jar.ps1` |
 | Cross-version load test on Paper 26.1.2 / 26.2 / 26.3 | `powershell -ExecutionPolicy Bypass -File scripts\smoke-test.ps1` |
 | Normative spec validation | `openspec validate --all --strict` |
 
 Gameplay that cannot be asserted from a unit test — the ruin path, the graduated harvest, the clean water reclaim and refill, the idle bubbles, the peak chime, the simmering countdown, the crosshair-targeted status, and the scalding — is verified manually on a local Paper 26.1.2 server (`gradlew runServer`).
+
+## CI Pipeline
+
+The GitHub Actions pipeline has three jobs. The `verify` job runs on `windows-latest`, checks Gradle wrapper validation, uses Temurin JDK 25, builds with `.\gradlew.bat build --no-daemon`, audits the jar, and validates OpenSpec with Node 22. The `smoke-test` job needs `verify` and runs a matrix of Paper 26.1.2, 26.2, and 26.3 in parallel (fail-fast disabled). The `release` job (only for tags matching `v*`) asks for `contents: write`, `id-token: write`, and `attestations: write`, produces a SHA256 checksum, and publishes an attested release with the jar and checksum file. A newer run for the same ref cancels the older one, except on `main` and on the tags.
 
 ## A. Appendix — Paper 26.x compatibility
 

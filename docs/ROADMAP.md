@@ -44,12 +44,13 @@ A bottle becomes a portion, a portion can be smelled, and the vessel decides the
 
 - **Multi-Sip.** `sips_left` and `sips_total` in the payload `ext`. A sip is one full dose, so the effect time of a drink is never divided and never cut down. The lore shows pips (`◉` for remaining, `○` for consumed), never seconds, and the number of pips of a vessel is the capacity of its preset.
 - **Aroma Inspection.** Right-clicking an `ITEM_FRAME` or `GLOW_ITEM_FRAME` that holds a brewed drink
-  releases four colored wisps, plays an inhale, and shows a hint on the Action Bar for 1.5 seconds
-  (recipe name, tier, heat source). Sneak-clicking places or rotates the frame without destroying it.
-  One click answers once, a rapid click waits 500 milliseconds before it answers again, a framed brew
-  never rotates unless the player sneaks, and the click is cancelled for both hands (feedback emitted
-  only for the main hand). The built-in fallback ensures the hint is shown even when the server's
-  messages file predates the key or empties it.
+  shows six motes of daylight and three wisps in the tint of the recipe, plays an inhale at volume
+  0.85, and shows a hint on the Action Bar. The frame never rotates unless the player sneaks. A rapid
+  click is answered once, a 500 millisecond cooldown holds the feedback back while the frame stays
+  locked, an unknown recipe answers with a readable name and a warm amber color, and the built-in
+  fallback ensures the hint is shown even when the server's messages file predates the key or empties
+  it. The answer comes from the frame change event alone, so the motes, the wisps, the cue, and the
+  hint can never be answered twice for one click.
 - **Vessels.** The shipped `vessels.yml` defines two presets: `carafe` (at most 3 sips, 1 sip per
   poured bottle) and `travelers_flask` (at most 6 sips, 1 sip per poured bottle). Each has a crafting
   recipe under `artisanbrewing:vessel_<id>`, and an ingredient may be `vessel:<id>`, so the traveler's
@@ -60,6 +61,9 @@ A bottle becomes a portion, a portion can be smelled, and the vessel decides the
   water entirely: it takes a pip from a source or an idle cauldron and gives it back to a cauldron.
   Water and brew never share a vessel. An empty vessel grants no effect and cannot be drunk.
   The brewing station refuses a vessel with a hint to bottle the brew first.
+- **CI pipeline.** GitHub Actions runs the build, the jar audit, the spec validation, and the smoke
+  test on Paper 26.1.2, 26.2, and 26.3 for every push and pull request; a `v*` tag publishes the
+  attested release with a checksum file.
 
 ## v0.9.0 — *Terroir & Mortar* `[Planned]`
 

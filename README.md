@@ -32,10 +32,10 @@ thermal-extraction brewing station. No client mod, no resource pack, no NMS.
 - A vessel holds a brew OR clean water, never both. Right-click a water source, a waterlogged block,
   or an idle cauldron with an empty vessel to scoop water; right-click a cauldron with a water
   vessel to pour it back. One click moves liquid once.
-- Right-click an item frame that holds a brewed drink to smell it: four wisps in the tint of the
-  recipe, an inhale, and a hint on the Action Bar. A sneaking player keeps the vanilla frame
-  behavior, and rotates the frame if it holds a brew. A rapid click is answered once, and the frame
-  never rotates on its own.
+- Right-click an item frame that holds a brewed drink to smell it: six motes of daylight and three
+  wisps in the tint of the recipe, an inhale, and a hint on the Action Bar. A sneaking player keeps
+  the vanilla frame behavior and rotates the frame if it holds a brew. A rapid click is answered once,
+  and the frame never rotates on its own.
 - Pouring into or scooping into a vessel that holds the opposite liquid type is refused with a
   warning.
 
@@ -72,3 +72,8 @@ All commands require the `brewing.admin` permission (operators have it by defaul
 ## License
 
 Artisan Brewing is released under the GNU General Public License v3.0 — see [LICENSE](LICENSE).
+
+## Development
+
+The build, the jar audit, the spec validation, and the smoke test on Paper 26.1.2, 26.2, and 26.3
+run on every push and pull request, and a `v*` tag publishes the release.
