@@ -1,0 +1,6 @@
+# Unix scripts keep LF line endings so they run on Linux and macOS.
+gradlew text eol=lf
+*.sh text eol=lf
+
+# Windows batch files keep CRLF line endings.
+*.bat text eol=crlf

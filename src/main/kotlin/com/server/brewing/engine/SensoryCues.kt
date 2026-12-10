@@ -136,17 +136,28 @@ object SensoryCues {
     /** Pip of a sip that was already taken. */
     const val PIP_EMPTY = "○"
 
+    /** Motes of daylight that answer the smell of a brew. */
+    const val AROMA_DUST_COUNT = 6
+
+    /** Size of one mote of daylight. */
+    const val AROMA_DUST_SIZE = 1.35f
+
     /** Wisps that answer the smell of a brew. */
-    const val AROMA_WISP_COUNT = 2
+    const val AROMA_WISP_COUNT = 3
 
-    /** Offset of one aroma wisp around the frame. */
-    const val AROMA_OFFSET = 0.15
+    /** Distance in front of the frame the aroma motes float at. */
+    const val AROMA_OFFSET = 0.35
 
-    /** Volume of the quiet inhale that answers the smell of a brew. */
-    const val AROMA_VOLUME = 0.25f
+    /** Spread of the motes around the point in front of the frame. */
+    const val AROMA_SPREAD = 0.12
 
-    /** Pitch of the quiet inhale that answers the smell of a brew. */
-    const val AROMA_PITCH = 1.0f
+    /**
+     * Time between two answers of the same player, in nanoseconds.
+     *
+     * The frame stays locked while the cooldown runs, so a rapid click never
+     * floods the screen with wisps.
+     */
+    const val AROMA_COOLDOWN_NANOS = 500_000_000L
 
     /**
      * The pip line of a drink: one pip per sip of the drink, a filled pip for
@@ -154,7 +165,7 @@ object SensoryCues {
      * taken.
      *
      * @param sipsLeft  sips still present
-     * @param sipsTotal sips the drink was divided into
+     * @param sipsTotal pip slots the drink shows
      */
     @JvmStatic
     fun pips(sipsLeft: Int, sipsTotal: Int): String {

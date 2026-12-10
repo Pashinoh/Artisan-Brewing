@@ -14,9 +14,13 @@ feedback:
   cauldron-limit: "<red>Active brewing cauldrons in this chunk already reached the limit of <white><limit>."
   vessel-full: "<red>This vessel cannot take another bottle."
   vessel-mixed: "<red>This vessel already holds a different brew."
+  vessel-empty: "<red>This vessel is empty."
+  vessel-partial: "<red>This bottle is already partly drunk."
+  vessel-blocked: "<red>Bottle the brew first, then pour it into a vessel."
+  vessel-water-mixed: "<red>Clean water and brew cannot share a vessel."
 
 aroma:
-  hint: "<gray>Aroma of <recipe> <dark_gray>• <gray><tier> <dark_gray>• <gray><heat>"
+  hint: "<gray>Aroma:</gray> <recipe> <dark_gray>•</dark_gray> <tier> <dark_gray>•</dark_gray> <heat>"
 
 command:
   no-permission: "<red>You do not have permission to use this command."
@@ -38,8 +42,10 @@ command:
 item:
   ruined-name: "<red>Scorched Remnant"
   precision-prefix: "<gold>★ "
+  water-name: "<#B0E0FF>Clean Water"
   lore:
     quality: "<!i><#F16D34><tier> <dark_gray>• <white><score>/100"
     brewer: "<!i><dark_gray>Brewed by <gray><brewer>"
     heat: "<!i><gray>Heat: <white><heat>"
     precision: "<gold> (★ High Precision)"
+    empty: "<!i><dark_gray>Empty · <gray><capacity> sips"

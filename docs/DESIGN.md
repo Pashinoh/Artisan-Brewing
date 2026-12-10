@@ -1,6 +1,6 @@
 # Artisan Brewing — Design & Technical Specification
 
-**Status:** v0.8.0 *The First Steep* implemented and verified — 104 unit tests, smoke test PASS on Paper 26.1.2 / 26.2 / 26.3
+**Status:** v0.8.5 *Sips, Scents & Vessels* — the unit suite and the smoke test on Paper 26.1.2 / 26.2 / 26.3 pass
 **Baseline:** PaperMC 26.1+ (`api-version: '26.1'`), Java 25, Kotlin 2.4.21, Gradle 9.9.3
 **Contract:** `openspec/specs/` is the **sole normative source**. `docs/DESIGN.md` and `docs/ROADMAP.md` are narrative and never override it; when they disagree, the spec wins.
 
@@ -63,12 +63,22 @@ Both multipliers are configurable in `config.yml`.
 
 - `RAW` — `effective < min-steep-ratio × ideal` (default `0.5`): never produced, the harvest is refused.
 - `WEAK` — threshold ≤ `effective` < `ideal`: first recipe effect only, 50% duration, colour blended 50% to white.
-- `ARTISAN` — `ideal` ≤ `effective` ≤ `ideal + effectiveWindow`: every recipe effect, full duration, full colour, glint.
+- `ARTISAN` — `ideal` ≤ `effective` ≤ `ideal + effectiveWindow`: every recipe effect, full colour, glint.
 - `BURNT` — past the window, or `RUINED`: colour `#4A3B2C`, `NAUSEA` for 300 ticks (15 s).
 
-$$\text{score} = \operatorname{round}\bigl(100 \times (1 - \min(1, |\text{effective} - \text{ideal}| / \text{ideal}))\bigr)$$
+The score follows the tier band, not the distance to the ideal time:
 
-Score is 100 only at the ideal instant and falls symmetrically away from it. An `ARTISAN` result with a score of at least `high-precision-threshold` (default 95) extends every effect by `high-precision-duration-multiplier` (default 1.25), marks the item with `★`, and records `potency_bonus` on the payload.
+$$\text{weak} = \operatorname{round}\bigl(40 + 29 \times \tfrac{\text{effective} - \text{minSteep}}{\text{ideal} - \text{minSteep}}\bigr) \qquad \text{artisan} = \operatorname{round}\bigl(100 - 30 \times \tfrac{\text{effective} - \text{ideal}}{\text{effectiveWindow}}\bigr)$$
+
+A burnt or ruined brew has no score at all (0), a weak brew runs from 40 at the steep threshold up to 69 at the ideal time, and an artisan brew runs from 100 at the ideal time down to 70 at the end of the window.
+
+The duration of an artisan brew follows the same score, and the scale has no gap in it:
+
+$$\text{artisanMultiplier} = 0.90 + (\text{highPrecisionMultiplier} - 0.90) \times \tfrac{\text{score} - 70}{30}$$
+
+A brew that just entered the artisan band lasts 0.90 times the length of the recipe, a perfect brew lasts `high-precision-duration-multiplier` times (default 1.25), and every brew in between lies on the line between them. The scaled duration of every effect is recorded as `base_duration_ticks`, so a sip carries exactly the dose of the brew it came from.
+
+`high-precision-threshold` (default 95) is only a mark: an `ARTISAN` result at or above it carries the `★` in its name and lore and records `potency_bonus` on the payload, but the mark itself never changes a duration.
 
 ### 2.4 Feedback
 
@@ -97,21 +107,39 @@ The lore of a finished bottle tells the story in five lines: the recipe flavour 
 
 Potion effects are built with the explicit visibility flags `ambient = false`, `particles = true`, `icon = true`, so the inventory shows the dark-gray potion border instead of the beacon style one, the status icon appears in the top right of the screen, and the swirl particles blend with the effects of any other active potion. The flags are set explicitly because the three argument constructor of Paper 26.1 assumes an ambient effect.
 
-A drink item carries the per-sip duration of every effect stored in the potion metadata. The lore of a divided drink shows one pip per sip (`◉` for a sip still present, `○` for a sip already taken); the lore of an undivided drink is unchanged. When a player drinks one sip, the consumed item is replaced by the same drink carrying one sip less and an updated pip lore. The last sip of a custom vessel leaves the empty custom vessel; a standard drink of one sip leaves a plain glass bottle.
+A drink item carries the full dose of every effect stored in the potion metadata: a sip is one full dose, so a pour into an empty vessel and a decant never cut the power of a brew. The lore of every brewed drink shows one pip per slot (`◉` for remaining, `○` for consumed); the slots of a vessel are the capacity of its preset, so the pip count never grows past it. When a player drinks one sip, the consumed item is replaced by the same drink carrying one sip less and an updated pip lore. The last sip of a custom vessel leaves the empty custom vessel; a standard drink of one sip leaves a plain glass bottle.
+
+Every drink is built from scratch: a new item, a new `PotionMeta`, and the effects of the recipe of the brew it holds, at the dose the drink carries. A rebuild never reuses the metadata of the item it replaces, so a vessel that is emptied and filled with another brew carries only the effects of the new brew.
+
+A water vessel is a `Material.POTION` of the vanilla water type, with no custom effect, named after the vessel and the clean water it holds, showing one pip per slot (one filled pip per sip of water, one empty pip per free slot), and maximum stack size one. Drinking it extinguishes a burning player, grants no effect at all, loses one pip, and leaves the empty vessel when the last pip is drunk. Decanting it into a plain glass bottle yields a vanilla water bottle and the vessel keeps one pip less.
+
+An empty vessel is a plain glass bottle with no effect at all: it never carries a tier, and a missing tier means an empty effect list instead of the nausea of a burnt brew. Its lore states the capacity of the preset and shows one empty pip per slot. Drinking it is refused — the consume event is cancelled, the glass taps dull, and the Action Bar says that the vessel is empty — so an empty vessel is never spent for nothing.
 
 An empty `BUCKET` on an active session cancels **and clears** the batch in one click: the cauldron becomes `Material.CAULDRON` and the bucket stays **empty**, because infused brew water cannot be reclaimed as clean water. A `WATER_BUCKET` cannot refill a station that carries a session.
 
 ### 2.6 Transfers and vessels
 
-Vessel transfer is handled by `VesselTransferListener` at the lowest priority, ignoring cancelled events and cancelling what it answers. The vessel must be in the main hand and the bottle in the off hand.
+Vessel transfer is handled by `VesselTransferListener` at the lowest priority, ignoring cancelled events and cancelling what it answers. The rule is symmetric: the hand that holds the vessel is the vessel hand and the other hand is the bottle hand, whichever hand that is, so a bottle in the main hand is poured into the vessel in the off hand and a vessel in the off hand is decanted into the bottle in the main hand.
 
-**Pouring** a brewed bottle from the off hand into the vessel in the main hand adds the sips the vessel takes from one bottle and replaces the bottle with an empty glass bottle. A pour is refused when the vessel cannot take the whole contribution, when the recipe or the quality differs, or when the vessel is already holding a different brew.
+**Pouring** a brewed bottle into the vessel of the other hand adds the sips the vessel takes from one bottle and replaces the bottle with an empty glass bottle. A pour is refused when the vessel cannot take the whole contribution, when the recipe of the bottle differs from the brew in the vessel, when the bottle was already partly drunk, or when the vessel holds clean water. A different quality is blended into the vessel and lowers it to the weak tier. When the recipe matches, a vessel that receives another bottle of the same brew gets the weighted average of the two scores, weighted by their sips and **cut down to the next lower whole number** — a vessel of score 98 that receives a bottle of score 99 stays at 98 — and the potency bonus follows that blended score, so a rounding can never promote a brew to the high precision mark by accident. The duration of every effect is blended with the same weighted average, per effect type: a vessel that receives a weaker bottle ends up with a weaker dose, and the dose of the bottle it received is never the dose of the vessel alone. A vessel that was diluted to the weak tier carries no `★` and no precision bonus.
 
-**Decanting** moves up to the sips the vessel takes from one bottle into an empty glass bottle in the off hand and keeps the rest in the vessel. The brewing station never sees a vessel as an ingredient; no liquid moves through a crafting grid, and the brewing station still yields one bottle per cauldron water level.
+**Decanting** moves up to the sips the vessel takes from one bottle into an empty glass bottle in the other hand and keeps the rest in the vessel; a stack of glass bottles loses exactly one bottle to the decant. Only a plain `GLASS_BOTTLE` takes a decant — a vessel is a container, never the bottle of another vessel.
+
+**One click, one transfer.** Only the main hand moves liquid, so the click the server also reports for the off hand never pours and then decants what it just poured. A refusal cancels the click, so a bottle that was refused is never drunk by the same click. Two empty containers are neither a transfer nor a refusal: an empty vessel and an empty glass bottle do nothing and say nothing. The Action Bar stays free for the refusals that carry information.
+
+**A vessel stores clean water.** A vessel may hold clean water up to the capacity of its preset, marked by `is_water: true` in the payload's `ext` object. Right-clicking a water source, a waterlogged block, or an idle water cauldron with an empty vessel (or a water vessel that still has room) adds one pip of water and answers; when the water comes from a cauldron, that cauldron loses one water level. Right-clicking an empty cauldron or an idle water cauldron below level 3 with a vessel that holds clean water pours one water level into the cauldron, takes one pip out of the vessel, and leaves the empty vessel in the hand when the last pip leaves the vessel. Drinking a water vessel extinguishes a burning player, grants no effect at all, loses one pip, and leaves the empty vessel when the last pip is drunk. Decanting a water vessel into a plain glass bottle yields a vanilla water bottle. Water and brew never share a vessel: pouring a brew into a water vessel or scooping water into a brew vessel is refused with `feedback.vessel-water-mixed`. A cauldron that carries a brewing session holds brew water, not clean water, so it is never scooped; the brewing station still refuses a vessel with `feedback.vessel-blocked`.
+
+The brewing station never sees a vessel as an ingredient — it refuses a vessel with an Action Bar hint that tells the player to bottle the brew first — no liquid moves through a crafting grid, and the brewing station still yields one bottle per cauldron water level.
 
 ### 2.7 Aroma inspection
 
-Right-clicking an `ITEM_FRAME` or `GLOW_ITEM_FRAME` that holds a brewed drink releases two subtle wisps in the tint of the recipe, plays a quiet inhale, and shows a qualitative hint on the Action Bar for 1.5 seconds (the display name of the recipe, the tier, the heat source, no numbers). A sneaking player is not answered; the frame retains its vanilla behavior for placing and rotation. The inspection runs only from the interaction event; the plugin never scans the world for frames.
+Right-clicking an `ITEM_FRAME` or `GLOW_ITEM_FRAME` that holds a brewed drink shows six `Particle.DUST` motes and three `Particle.EFFECT` wisps 0.35 blocks in front of the frame with a spread of 0.12 and shows a hint on the Action Bar. The inspection is visual only: it plays no sound. The recipe is found without regard to case, and an unknown recipe answers with a readable name and the warm amber color `#D9822B`. The hint is shown even when the messages file of the server is older or empties the key.
+
+The frame change event alone answers the click. A per-player cooldown of 500 milliseconds (measured with `System.nanoTime()`, a fastutil map, a lazy sweep, no scheduled tasks) holds back the feedback only: a rapid click keeps the frame locked but releases no motes, no wisps, no cue, and no hint a second time. The Action Bar hint is sent while `HudPriorityLock` holds the line for 1.5 seconds (30 ticks) for `player.uniqueId`, before the send, so `CauldronVisualTask` cannot overwrite the hint on the next tick with the status of a brewing station.
+
+The built-in fallback ensures the aroma hint is shown even when the server's messages file predates the key or empties it: the fallback text is `<gray>Aroma:</gray> <recipe> <dark_gray>•</dark_gray> <tier> <dark_gray>•</dark_gray> <heat>`, and every `aroma.*` key is treated that way.
+
+The handler returns without cancelling when the action is not `ROTATE`, when the player sneaks, when the item carries no brewing payload, or when the payload has no recipe id (an empty custom vessel and a non-brew item stay untouched). Otherwise the rotation is cancelled (`event.isCancelled = true`), so the frame never turns while it shows a brew. There is no `PlayerInteractEntityEvent` or `PlayerInteractAtEntityEvent` handler, and the listener never scans the world. The handler runs at `EventPriority.LOWEST` with `ignoreCancelled = true`.
 
 ### 2.8 Public API
 
@@ -123,7 +151,7 @@ The package `com.server.brewing.api` provides two interfaces:
 
 ### 2.9 Persistence and events
 
-On `onDisable()` the plugin writes the active `INFUSING` and `BREWING` sessions to `plugins/ArtisanBrewing/active-sessions.json` (schema `v: 1`), recording the world UUID, the block coordinates, the state, the recipe ID, the heat source, the collected ingredients, the number of bottles already drawn, and `elapsed_nanos`. On `onEnable()` the file is read and **deleted immediately** — consume-on-load, so a crash during startup can never restore the same batch twice — and the lock timestamp is rebuilt as `System.nanoTime() - elapsed_nanos`, so the extraction clock pauses while the server is down. A session whose world or recipe no longer exists is dropped; a session in an unloaded chunk is validated lazily when that chunk loads.
+On `onDisable()` the plugin writes the active `INFUSING` and `BREWING` sessions to `plugins/ArtisanBrewing/active-sessions.json` (schema `v: 1`), recording the world UUID, the block coordinates, the state, the recipe ID, the heat source, the collected ingredients, the number of bottles already drawn, and `elapsed_nanos`. On `onEnable()` the file is read and **deleted immediately** — consume-on-load, so a crash can never restore the same batch twice — and the lock timestamp is rebuilt as `System.nanoTime() - elapsed_nanos`, so the extraction clock pauses while the server is down. A session whose world or recipe no longer exists is dropped; a session in an unloaded chunk is validated lazily when that chunk loads.
 
 The lifecycle publishes `BrewLockedEvent`, `BrewRuinedEvent`, and `BrewHarvestedEvent` from the same call sites that mutate the session, so a listener can never observe a state the session itself does not have.
 
@@ -142,28 +170,32 @@ The lifecycle publishes `BrewLockedEvent`, `BrewRuinedEvent`, and `BrewHarvested
 
 ### 3.1 Portion state and multi-sip payload
 
-The `ext` object extends with `vessel_id` (string), `sips_left` (int), `sips_total` (int), and `base_duration_ticks` (int or map from effect type to ticks). The existing `batch_index` and `potency_bonus` entries are untouched. A payload without sip entries reads as one sip out of one, so bottles from earlier releases remain a single dose in a glass bottle. A payload whose `vessel_id` names an unloaded vessel falls back to a glass bottle with one sip and never fails; `active-sessions.json` is not affected.
+The `ext` object extends with `vessel_id` (string), `sips_left` (int), `sips_total` (int), `base_duration_ticks` (int or map from effect type to ticks), and `is_water` (boolean). The existing `batch_index` and `potency_bonus` entries are untouched. A payload without sip entries reads as one sip out of one, so bottles from earlier releases remain a single dose in a glass bottle. A payload whose `vessel_id` names an unloaded vessel falls back to a glass bottle with one sip and never fails; `active-sessions.json` is not affected. A bottle that is harvested from a cauldron or handed out by `/brew give` always carries `sips_left = 1` and `sips_total = 1`.
 
-### 3.2 Division rules
+### 3.2 Dose rules
 
-The share of an effect is the undivided duration divided by the number of sips, rounded down. A share is lifted to 20 ticks (one second) whenever the undivided duration reaches that mark; a drink shorter than one second keeps at least one tick per sip. No sip ever carries more effect time than the undivided drink. The undivided duration (`base_duration_ticks`) never changes while the liquid is divided, so repeated pours and decants lose no remainder.
+A sip is one full dose. The duration of an effect is the undivided duration of the bottle it came from, stored in `base_duration_ticks`, and neither a pour nor a decant ever divides it, so no integer-division drift can accumulate through a vessel. The undivided duration never changes while the liquid is divided, so repeated pours and decants lose no remainder. The stored dose also decides how long the effects of a drink last, so a vessel hands out the dose of its mix and never a stronger one.
 
-`SipEngine.perSipTicks` implements the share calculation; `SipEngine.pour` and `SipEngine.decant` handle the arithmetic of transferring between vessel and bottle.
+`SipEngine.doseTicks` returns the duration of a dose; `SipEngine.pour` and `SipEngine.decant` handle the arithmetic of transferring between vessel and bottle; `SipEngine.blendScore` returns the weighted average of two scores, weighted by their sips and cut down to the next lower whole number; `SipEngine.blendDuration` returns the same average for the duration of one effect or of every effect of a drink; `SipEngine.blendQuality` returns the blended quality tier (same quality keeps tier, different quality dilutes to WEAK, two ARTISAN keep ARTISAN).
+
+The number of pip slots of a drink is the capacity of the vessel that holds it, never the number of sips it happens to hold, and `sips_total` never exceeds that capacity. A payload without sip entries reads as one sip out of one, so a bottle of an earlier release stays a single dose.
 
 ### 3.3 Vessels
 
-Vessel presets are defined in a `vessels.yml` file shipped in the plugin data folder. Each preset declares its id, display name, sip limit (`max_sips`), sips per poured bottle (`sips_per_bottle`), crafting materials, and optional `item_model` and `custom_model_data`. A faulty preset is skipped with an error in the console; the valid ones still load.
+Vessel presets are defined in a `vessels.yml` file shipped in the plugin data folder. Each preset declares its id, display name, sip limit (`max_sips`), sips per poured bottle (`sips_per_bottle`), crafting ingredients, and optional `item_model` and `custom_model_data`. An ingredient is either a material or `vessel:<id>`, which asks for the empty vessel of another preset and upgrades one vessel into another. A faulty preset is skipped with an error in the console; the valid ones still load.
 
-| Preset | Sip limit | Sips per bottle | Crafting recipe |
+| Preset | Sip limit | Sips per bottle | Ingredients |
 | :--- | ---: | ---: | :--- |
-| `carafe` | 4 | 2 | `artisanbrewing:vessel_carafe` |
-| `travelers_flask` | 6 | 2 | `artisanbrewing:vessel_travelers_flask` |
+| `carafe` | 3 | 1 | glass, brick, honeycomb |
+| `travelers_flask` | 6 | 1 | the empty carafe, leather, a copper ingot, an amethyst shard |
 
-Every filled and empty vessel has a maximum stack size of one. Each preset gets one shapeless crafting recipe under the key `artisanbrewing:vessel_<id>`; recipes are registered on enable and on every reload, the recipes of presets no longer loaded are removed on a reload, and every recipe is removed on disable.
+The registry loads in two passes, so a prerequisite may be declared later in the file. A preset whose prerequisite is missing, or whose presets form a cycle, is dropped with an error in the console; a dropped preset registers no recipe.
+
+Every filled and empty vessel has a maximum stack size of one. Each preset gets one shapeless crafting recipe under the key `artisanbrewing:vessel_<id>`; a prerequisite is registered as an exact choice of the empty vessel, so only an empty vessel upgrades a vessel — a filled carafe and a plain glass bottle never craft the traveler's flask. Recipes are registered on enable and on every reload, the recipes of presets no longer loaded are removed on a reload, and every recipe is removed on disable.
 
 ### 3.4 Portion state example
 
-A bottle decanted from a vessel carries portion state in `ext`; it is a plain glass bottle, so it carries no `vessel_id`:
+A bottle decanted from a vessel carries portion state in `ext`; it is a plain glass bottle without `vessel_id`:
 
 ```json
 {
@@ -171,9 +203,25 @@ A bottle decanted from a vessel carries portion state in `ext`; it is a plain gl
   "brewer_uuid": "00000000-0000-0000-0000-000000000000", "brewer_name": "Pashinoh",
   "brewed_at_epoch": 1796028420, "heat_source": "CAMPFIRE",
   "ext": {
-    "sips_left": 2,
-    "sips_total": 2,
+    "sips_left": 1,
+    "sips_total": 1,
     "base_duration_ticks": 200
+  }
+}
+```
+
+A water vessel carries no brew at all: the recipe, the quality, and the heat source are empty, and the `ext` object marks the vessel as water:
+
+```json
+{
+  "v": 1, "recipe_id": null, "quality": null, "score": 0,
+  "brewer_uuid": null, "brewer_name": null,
+  "brewed_at_epoch": 0, "heat_source": null,
+  "ext": {
+    "vessel_id": "carafe",
+    "sips_left": 2,
+    "sips_total": 3,
+    "is_water": true
   }
 }
 ```
@@ -183,11 +231,12 @@ A bottle decanted from a vessel carries portion state in `ext`; it is a plain gl
 ```text
 src/main/kotlin/com/server/brewing/
 ├── BrewingPlugin.kt          // lifecycle, wiring, reload, session restore, version warning
+├── api/                      // BrewData, BrewSippedEvent
 ├── command/BrewCommand.kt    // /brew reload, /brew give, /brew info (permission brewing.admin)
-├── config/                   // BrewPayload, MessageConfig, PluginConfig, PotionEffectSpec, Recipe, RecipeRegistry
+├── config/                   // BrewPayload, MessageConfig, PluginConfig, PotionEffectSpec, PortionState, Recipe, RecipeRegistry, VesselIngredient, VesselPreset, VesselRegistry
 ├── event/                    // BrewLockedEvent, BrewRuinedEvent, BrewHarvestedEvent
 ├── state/                    // ActiveCauldronRegistry, BrewContext, BrewState, PackedBlockPos, PackedChunkPos, SessionPersistence
-├── engine/                   // BeverageFactory, BrewStation, ExtractionEngine, HeatSource, QualityTier, SensoryCues
+├── engine/                   // BeverageFactory, BrewStation, ExtractionEngine, HeatSource, QualityTier, SensoryCues, SipEngine
 ├── listener/                 // CauldronInteractListener, CauldronProtectionListener, SipConsumeListener, VesselTransferListener, AromaInspectListener
 └── task/                     // CauldronVisualTask, HudPriorityLock
 ```
@@ -201,8 +250,8 @@ Tests live in `src/test/kotlin/` mirroring the same package layout and cover onl
 | `plugin.yml` | `main: com.server.brewing.BrewingPlugin`, `version` injected from the Gradle project version, `api-version: '26.1'`, `license: GPL-3.0`, `libraries:` (Kotlin standard library, resolved by the server), command `/brew` with the subcommands `reload`, `give`, and `info`, permission `brewing.admin` |
 | `config.yml` | `visual-task-interval-ticks: 10`, `max-active-cauldrons-per-chunk: 16`, `visual-radius-blocks: 24`, `min-steep-ratio: 0.5`, `high-precision-threshold: 95`, `high-precision-duration-multiplier: 1.25`, `heat-multipliers`, `heat-window-multipliers` |
 | `recipes.yml` | recipe list: `id`, `display_name`, `ingredients` (2–3), `ideal_time_seconds`, `window_seconds`, `color_hex`, `lore`, `effects`, optional `item_model` / `custom_model_data`; six starter presets are shipped, two- and three-ingredient sequences with ideal times from 45 to 120 seconds |
-| `vessels.yml` | vessel presets with id, display_name, max_sips, sips_per_bottle, ingredients, optional item_model / custom_model_data; two shipped presets: `carafe` and `travelers_flask` |
-| `messages.yml` | all MiniMessage in five sections: `hud.*` (status words), `feedback.*` (the six refusals plus vessel feedback), `command.*` (the answers of `/brew reload`, `/brew give`, and `/brew info`), `item.*` (beverage name and lore), `aroma.*` (the aroma hint) |
+| `vessels.yml` | vessel presets with id, display_name, max_sips, sips_per_bottle, ingredients (a material or `vessel:<id>`), optional item_model / custom_model_data; two shipped presets: `carafe` and `travelers_flask` |
+| `messages.yml` | all MiniMessage in five sections: `hud.*` (status words), `feedback.*` (the twelve refusals, six of them about a vessel), `command.*` (the answers of `/brew reload`, `/brew give`, and `/brew info`), `item.*` (beverage name, water name, and lore), `aroma.*` (the aroma hint) |
 
 `/brew reload` reloads `config.yml`, `messages.yml`, `recipes.yml`, and `vessels.yml` without a restart; bad recipes are skipped and logged.
 
@@ -220,13 +269,17 @@ The subcommands, recipe ids, tiers, and online players are offered by tab comple
 
 | Layer | Command |
 | :--- | :--- |
-| Pure unit tests (JUnit 5) — 104 tests | `.\gradlew.bat test --no-daemon` |
+| Pure unit tests (JUnit 5) — 254 tests | `.\gradlew.bat test --no-daemon` |
 | Build gate — warnings as errors, unused imports, jar packaging | `.\gradlew.bat build --no-daemon` |
 | Jar audit — no shaded libraries, no `net/minecraft` references | `powershell -ExecutionPolicy Bypass -File scripts\audit-jar.ps1` |
 | Cross-version load test on Paper 26.1.2 / 26.2 / 26.3 | `powershell -ExecutionPolicy Bypass -File scripts\smoke-test.ps1` |
 | Normative spec validation | `openspec validate --all --strict` |
 
 Gameplay that cannot be asserted from a unit test — the ruin path, the graduated harvest, the clean water reclaim and refill, the idle bubbles, the peak chime, the simmering countdown, the crosshair-targeted status, and the scalding — is verified manually on a local Paper 26.1.2 server (`gradlew runServer`).
+
+## CI Pipeline
+
+The GitHub Actions pipeline has two jobs and read-only permissions. The `verify` job runs on a matrix of `ubuntu-latest` and `windows-latest` (fail-fast disabled): the Linux leg builds with `./gradlew build --no-daemon`, audits the jar with `pwsh -File scripts/audit-jar.ps1`, validates the specs with OpenSpec on Node 22, and uploads the jar as the `plugin-jar` artifact for seven days, while the Windows leg builds with `.\gradlew.bat build --no-daemon` and proves the build and the test suite on Windows. The `smoke-test` job needs `verify`, runs on `ubuntu-latest`, and tests Paper 26.1.2, 26.2, and 26.3 in parallel. The workflow only reads the repository: there is no tag trigger, no release job, and no bot, so a release is published by hand from the artifact. A newer run for the same ref cancels the older one, except on `main`.
 
 ## A. Appendix — Paper 26.x compatibility
 

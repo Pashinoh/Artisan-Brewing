@@ -8,6 +8,7 @@ import com.server.brewing.config.PluginConfig
 import com.server.brewing.config.PotionEffectSpec
 import com.server.brewing.config.Recipe
 import com.server.brewing.config.RecipeRegistry
+import com.server.brewing.config.VesselIngredient
 import com.server.brewing.config.VesselRegistry
 import com.server.brewing.engine.BeverageFactory
 import com.server.brewing.engine.BrewStation
@@ -34,6 +35,7 @@ import org.bukkit.block.Block
 import org.bukkit.command.PluginCommand
 import org.bukkit.configuration.file.YamlConfiguration
 import org.bukkit.inventory.ItemStack
+import org.bukkit.inventory.RecipeChoice
 import org.bukkit.inventory.ShapelessRecipe
 import org.bukkit.plugin.java.JavaPlugin
 
@@ -69,8 +71,8 @@ open class BrewingPlugin : JavaPlugin() {
         val loadedRecipes = RecipeRegistry()
         messages = loadedMessages
         recipes = loadedRecipes
-        vessels = VesselRegistry()
         beverages = BeverageFactory(loadedMessages)
+        vessels = VesselRegistry(beverages)
         reload()
 
         sessions = ActiveCauldronRegistry(pluginConfig.maxActiveCauldronsPerChunk)
@@ -232,9 +234,31 @@ open class BrewingPlugin : JavaPlugin() {
                 logger.severe("Vessel '${preset.id}' skipped: the recipe key is invalid.")
                 continue
             }
-            val recipe = ShapelessRecipe(key, beverages.createVessel(preset))
+            val recipe = ShapelessRecipe(key, vessels.createEmptyVessel(preset))
+            var complete = true
             for (ingredient in preset.ingredients) {
-                recipe.addIngredient(ingredient)
+                when (ingredient) {
+                    is VesselIngredient.Material -> recipe.addIngredient(ingredient.material)
+                    is VesselIngredient.Vessel -> {
+                        val prerequisite = vessels.byId(ingredient.vesselId)
+                        if (prerequisite == null) {
+                            logger.severe(
+                                "Vessel '${preset.id}' skipped: the prerequisite vessel " +
+                                    "'${ingredient.vesselId}' is not loaded."
+                            )
+                            complete = false
+                            continue
+                        }
+                        // The prerequisite has to be the empty vessel, so a filled
+                        // one can never be consumed to upgrade a vessel.
+                        recipe.addIngredient(
+                            RecipeChoice.ExactChoice(vessels.createEmptyVessel(prerequisite))
+                        )
+                    }
+                }
+            }
+            if (!complete) {
+                continue
             }
             server.addRecipe(recipe)
             vesselRecipeKeys.add(key)
@@ -333,7 +357,7 @@ open class BrewingPlugin : JavaPlugin() {
      */
     fun brewData(item: ItemStack): BrewData? {
         val payload = beverages.payloadOf(item) ?: return null
-        val portion = beverages.portionOf(item, vessels.ids()) ?: return null
+        val portion = beverages.portionOf(item, vessels.capacities()) ?: return null
         return BrewView.of(payload, portion)
     }
 

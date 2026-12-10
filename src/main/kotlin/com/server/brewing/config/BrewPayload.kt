@@ -27,13 +27,16 @@ data class BrewPayload(
         /** Supported payload schema version. */
         const val CURRENT_VERSION = 1
 
+        /** PDC key the payload is stored under. */
+        const val PAYLOAD_KEY = "brewing:payload"
+
         /** Extension entry that names the vessel holding the drink. */
         const val EXT_VESSEL_ID = "vessel_id"
 
         /** Extension entry that counts the sips still present. */
         const val EXT_SIPS_LEFT = "sips_left"
 
-        /** Extension entry that counts the sips the drink was divided into. */
+        /** Extension entry that counts the pip slots the drink shows. */
         const val EXT_SIPS_TOTAL = "sips_total"
 
         /** Extension entry that holds the undivided effect time of the drink. */
@@ -44,6 +47,9 @@ data class BrewPayload(
 
         /** Extension entry that holds the duration multiplier of a high precision brew. */
         const val EXT_POTENCY_BONUS = "potency_bonus"
+
+        /** Extension entry that marks a vessel that holds clean water. */
+        const val EXT_IS_WATER = "is_water"
 
         private val GSON: Gson = GsonBuilder().serializeNulls().create()
 
@@ -97,7 +103,7 @@ data class BrewPayload(
     fun sipsLeft(): Int? = extensionNumber(EXT_SIPS_LEFT)?.toInt()
 
     /**
-     * The number of sips the drink was divided into, or null.
+     * The number of pip slots the drink shows, or null.
      */
     fun sipsTotal(): Int? = extensionNumber(EXT_SIPS_TOTAL)?.toInt()
 
@@ -133,6 +139,23 @@ data class BrewPayload(
      * The 1-based batch index of the bottle, or null.
      */
     fun batchIndex(): Int? = extensionNumber(EXT_BATCH_INDEX)?.toInt()
+
+    /**
+     * True when the vessel holds clean water instead of a brew.
+     *
+     * The extension object is parsed into untyped values, so the flag arrives
+     * as a boolean, as a number or as a word. Anything that is not a clear
+     * "yes" means the vessel holds a brew.
+     */
+    fun isWater(): Boolean = when (val value = ext?.get(EXT_IS_WATER)) {
+        is Boolean -> value
+        is Number -> value.toInt() != 0
+        is String -> {
+            val text = value.trim().lowercase()
+            text == "true" || text == "1" || text == "yes"
+        }
+        else -> false
+    }
 
     /**
      * A number of the extension object.

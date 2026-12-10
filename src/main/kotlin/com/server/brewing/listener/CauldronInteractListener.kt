@@ -55,6 +55,16 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
         }
         val player = event.player
 
+        if (event.hand == EquipmentSlot.HAND &&
+            plugin.vessels().isVessel(player.inventory.itemInMainHand)
+        ) {
+            // A vessel is a container: it never scoops the water of a cauldron
+            // and it never harvests a brew.
+            event.isCancelled = true
+            feedback(player, "feedback.vessel-blocked")
+            return
+        }
+
         if (event.hand == EquipmentSlot.OFF_HAND) {
             // The off hand never feeds the machine. Cancelling it keeps vanilla
             // from scooping or refilling with the off hand item.
@@ -390,13 +400,12 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
 
         val recipe = context.recipe()
         val heat = context.heatSource()
+        val config = plugin.pluginConfig()
         var tier = QualityTier.BURNT
         var score = 0
         var highPrecision = false
-        var durationMultiplier = 1.0
         var spoiled = context.state() == BrewState.RUINED
         if (recipe != null && heat != null) {
-            val config = plugin.pluginConfig()
             val effective = ExtractionEngine.effectiveElapsedSeconds(
                 context.elapsedNanos(),
                 config.multiplier(heat)
@@ -421,11 +430,14 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
                 feedback(player, "feedback.too-early")
                 return
             }
-            score = ExtractionEngine.score(effective, recipe.idealTimeSeconds)
+            score = ExtractionEngine.score(
+                tier,
+                effective,
+                recipe.idealTimeSeconds,
+                window,
+                config.minSteepRatio
+            )
             highPrecision = tier == QualityTier.ARTISAN && score >= config.highPrecisionThreshold
-            if (highPrecision) {
-                durationMultiplier = config.highPrecisionDurationMultiplier
-            }
         }
 
         val batchIndex = context.nextBatchIndex()
@@ -440,7 +452,7 @@ class CauldronInteractListener(private val plugin: BrewingPlugin) : Listener {
                 heat,
                 batchIndex,
                 highPrecision,
-                durationMultiplier,
+                config.highPrecisionDurationMultiplier,
                 spoiled
             )
         }

@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Versioned payload on the beverage item
-The system SHALL store payload data on beverage items as a single versioned value containing the schema version, recipe ID, quality tier, score, brewer UUID and name, brew time, heat source, and extension object. The extension object SHALL record the bottle's 1-based batch index as `batch_index`, a high-precision brew's duration multiplier as `potency_bonus`, and the portion state of the drink, and SHALL be an empty object when none of them applies. Payload reading SHALL reject payloads whose version number is unknown.
+The system SHALL store payload data on beverage items as a single versioned value containing the schema version, recipe ID, quality tier, score, brewer UUID and name, brew time, heat source, and extension object. The extension object SHALL record the batch index, the potency bonus, and the portion state of the drink, and SHALL be an empty object when none of them applies. Payload reading SHALL reject payloads whose version number is unknown.
 
 #### Scenario: The payload is written on harvest
 - **WHEN** a player harvests a successful brewing session
@@ -23,7 +23,7 @@ The system SHALL store payload data on beverage items as a single versioned valu
 
 #### Scenario: The potency bonus is stored in the extension object
 - **WHEN** an `ARTISAN` bottle is created with a score at or above the high precision threshold
-- **THEN** the extension object on the payload records `potency_bonus` with the applied duration multiplier
+- **THEN** the extension object on the payload records `potency_bonus` with the high precision duration multiplier
 
 #### Scenario: The schema version stays at one
 - **WHEN** a payload is written for a brewed drink

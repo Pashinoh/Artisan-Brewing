@@ -46,4 +46,26 @@ class MessageConfigFallbackTest {
         val plainText = PlainTextComponentSerializer.plainText().serialize(component)
         assertEquals("Custom Info Header", plainText)
     }
+
+    @Test
+    fun theAromaHintSurvivesAnOlderMessagesFile() {
+        val config = YamlConfiguration()
+        config.set("command.info-header", "<red>Custom Header")
+
+        val messageConfig = MessageConfig()
+        messageConfig.load(config)
+
+        assertTrue(messageConfig.has("aroma.hint"))
+        val plainText = PlainTextComponentSerializer.plainText().serialize(messageConfig.get("aroma.hint"))
+        assertTrue(plainText.contains("Aroma:"), plainText)
+    }
+
+    @Test
+    fun theAromaHintIsThereWithoutAnyFile() {
+        val messageConfig = MessageConfig()
+
+        assertTrue(messageConfig.has("aroma.hint"))
+        val plainText = PlainTextComponentSerializer.plainText().serialize(messageConfig.get("aroma.hint"))
+        assertTrue(plainText.contains("Aroma:"), plainText)
+    }
 }

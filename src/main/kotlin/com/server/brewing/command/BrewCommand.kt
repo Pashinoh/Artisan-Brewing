@@ -2,7 +2,6 @@ package com.server.brewing.command
 
 import com.server.brewing.BrewingPlugin
 import com.server.brewing.config.BrewPayload
-import com.server.brewing.engine.BeverageFactory
 import com.server.brewing.engine.HeatSource
 import com.server.brewing.engine.QualityTier
 import java.util.Locale
@@ -160,7 +159,6 @@ class BrewCommand(private val plugin: BrewingPlugin) : CommandExecutor, TabCompl
         val config = plugin.pluginConfig()
         val score = scoreFor(tier)
         val highPrecision = tier == QualityTier.ARTISAN && score >= config.highPrecisionThreshold
-        val multiplier = if (highPrecision) config.highPrecisionDurationMultiplier else 1.0
         val item = plugin.beverages().create(
             recipe = recipe,
             tier = tier,
@@ -169,7 +167,7 @@ class BrewCommand(private val plugin: BrewingPlugin) : CommandExecutor, TabCompl
             heat = HeatSource.CAMPFIRE,
             batchIndex = 1,
             highPrecision = highPrecision,
-            durationMultiplier = multiplier,
+            highPrecisionDurationMultiplier = config.highPrecisionDurationMultiplier,
             spoiled = tier == QualityTier.BURNT
         )
         for ((_, leftover) in target.inventory.addItem(item)) {
@@ -212,9 +210,11 @@ class BrewCommand(private val plugin: BrewingPlugin) : CommandExecutor, TabCompl
 
     /**
      * Representative score of a tier.
+     *
+     * The weak band runs from 40 to 69, the artisan band from 70 to 100.
      */
     private fun scoreFor(tier: QualityTier): Int = when (tier) {
-        QualityTier.WEAK -> 70
+        QualityTier.WEAK -> 55
         QualityTier.ARTISAN -> 100
         else -> 0
     }
@@ -239,8 +239,8 @@ class BrewCommand(private val plugin: BrewingPlugin) : CommandExecutor, TabCompl
         val TIER_NAMES = listOf("WEAK", "ARTISAN", "BURNT")
 
         val PAYLOAD_KEY: NamespacedKey =
-            requireNotNull(NamespacedKey.fromString(BeverageFactory.PAYLOAD_KEY)) {
-                "invalid payload key: ${BeverageFactory.PAYLOAD_KEY}"
+            requireNotNull(NamespacedKey.fromString(BrewPayload.PAYLOAD_KEY)) {
+                "invalid payload key: ${BrewPayload.PAYLOAD_KEY}"
             }
     }
 }

@@ -38,7 +38,7 @@ interface BrewData {
     /** Sips still present. */
     val sipsLeft: Int
 
-    /** Sips the drink was divided into. */
+    /** Pip slots the drink shows: the capacity of its vessel, or one for a bottle. */
     val sipsTotal: Int
 
     /** Duration multiplier of a high precision brew, 1.0 for every other brew. */

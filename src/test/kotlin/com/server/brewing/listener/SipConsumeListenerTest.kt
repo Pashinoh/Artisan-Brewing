@@ -12,6 +12,7 @@ import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerItemConsumeEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.ItemStack
+import org.bukkit.inventory.meta.PotionMeta
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -53,7 +54,7 @@ class SipConsumeListenerTest : PluginTestBase() {
         val recipe = requireNotNull(plugin.recipes().byId("honey_sweet_tea"))
         val preset = requireNotNull(plugin.vessels().byId("carafe"))
         val payload = requireNotNull(plugin.beverages().payloadOf(bottle()))
-        val portion = PortionState("carafe", 1, 4, mapOf("REGENERATION" to 1200))
+        val portion = PortionState("carafe", 1, 3, mapOf("REGENERATION" to 1200))
         return plugin.beverages().createDrink(payload, QualityTier.ARTISAN, portion, recipe, preset)
     }
 
@@ -101,7 +102,7 @@ class SipConsumeListenerTest : PluginTestBase() {
         val event = consume(vesselWithOneSip())
 
         val replacement = requireNotNull(event.replacement)
-        assertEquals(Material.POTION, replacement.type)
+        assertEquals(Material.GLASS_BOTTLE, replacement.type)
         val payload = requireNotNull(plugin.beverages().payloadOf(replacement))
         assertEquals("carafe", payload.vesselId())
         assertEquals(0, payload.sipsLeft())
@@ -114,6 +115,39 @@ class SipConsumeListenerTest : PluginTestBase() {
         val replacement = requireNotNull(event.replacement)
         assertEquals(Material.GLASS_BOTTLE, replacement.type)
         assertNull(plugin.beverages().payloadOf(replacement))
+    }
+
+    @Test
+    fun anEmptyVesselCarriesNoBrew() {
+        val empty = vessel()
+
+        assertEquals(Material.GLASS_BOTTLE, empty.type)
+        val payload = requireNotNull(plugin.beverages().payloadOf(empty))
+        assertNull(payload.recipeId)
+        assertNull(payload.quality)
+        assertEquals(0, payload.sipsLeft())
+    }
+
+    @Test
+    fun anEmptyVesselCannotBeDrunk() {
+        watchSips()
+
+        val event = consume(vessel())
+
+        assertTrue(event.isCancelled)
+        assertNull(event.replacement)
+        assertNotNull(player.nextActionBar())
+        assertEquals(0, sips)
+    }
+
+    @Test
+    fun anEmptyVesselPlaysTheDullTap() {
+        consume(vessel())
+
+        assertTrue(
+            player.getHeardSounds().any { it.sound.contains("glass", ignoreCase = true) },
+            player.getHeardSounds().toString()
+        )
     }
 
     @Test
@@ -154,5 +188,52 @@ class SipConsumeListenerTest : PluginTestBase() {
 
         assertEquals(0, sips)
         assertTrue(plugin.beverages().payloadOf(vessel())?.recipeId == null)
+    }
+
+    @Test
+    fun drinkingWaterPutsTheFireOut() {
+        player.setFireTicks(200)
+
+        consume(waterVessel(sipsLeft = 1))
+
+        assertEquals(0, player.fireTicks)
+    }
+
+    @Test
+    fun theLastPipOfWaterLeavesTheEmptyVessel() {
+        val event = consume(waterVessel(sipsLeft = 1))
+
+        val replacement = requireNotNull(event.replacement)
+        assertEquals(Material.GLASS_BOTTLE, replacement.type)
+        val payload = requireNotNull(plugin.beverages().payloadOf(replacement))
+        assertEquals("carafe", payload.vesselId())
+        assertEquals(0, payload.sipsLeft())
+    }
+
+    @Test
+    fun aWaterVesselKeepsItsPips() {
+        val event = consume(waterVessel(sipsLeft = 2))
+
+        val replacement = requireNotNull(event.replacement)
+        val portion = portionOf(replacement)
+        assertTrue(portion.isWater)
+        assertEquals(1, portion.sipsLeft)
+    }
+
+    @Test
+    fun waterCarriesNoEffect() {
+        val vessel = waterVessel(sipsLeft = 1)
+
+        val meta = requireNotNull(vessel.itemMeta as? PotionMeta)
+        assertTrue(meta.customEffects.isEmpty())
+    }
+
+    @Test
+    fun waterPublishesNoSip() {
+        watchSips()
+
+        consume(waterVessel(sipsLeft = 1))
+
+        assertEquals(0, sips)
     }
 }

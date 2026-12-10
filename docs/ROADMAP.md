@@ -38,21 +38,34 @@ thermal-extraction station.
 - **Support.** Full Paper 26+ support: releases 26.1 through 26.3 are covered by the automatic
   smoke test, and any newer 26.x release still loads with a warning.
 
-## v0.8.5 — *Sips, Scents & Vessels* `[Beta]`
+## v0.8.5 — *Sips, Scents & Vessels* `[Verified]`
 
 A bottle becomes a portion, a portion can be smelled, and the vessel decides the portion.
 
-- **Multi-Sip.** `sips_left` and `sips_total` in the payload `ext`. Durations are scaled
-  proportionally inside a fixed total of effect-seconds, so a four-sip bottle is four weaker sips and
-  never more power than one full bottle. The lore shows pips (`◉` for remaining, `○` for consumed),
-  never seconds.
+- **Multi-Sip.** `sips_left` and `sips_total` in the payload `ext`. A sip is one full dose, so the effect time of a drink is never divided and never cut down. The lore shows pips (`◉` for remaining, `○` for consumed), never seconds, and the number of pips of a vessel is the capacity of its preset.
+- **The calibration of the score and the duration.** The score follows its tier band: a burnt or ruined brew has no score, a weak brew scores 40 to 69, and an artisan brew 70 to 100. The duration of an artisan brew follows its score, from 0.90 to 1.25 times the length of the recipe, without a gap, and the high precision mark is only a mark.
 - **Aroma Inspection.** Right-clicking an `ITEM_FRAME` or `GLOW_ITEM_FRAME` that holds a brewed drink
-  releases two colored wisps, plays a quiet inhale, and shows a hint on the Action Bar for 1.5 seconds
-  (recipe name, tier, heat source). Sneak-clicking places or rotates the frame without destroying it.
-- **Vessels.** The shipped `vessels.yml` defines two presets: `carafe` (at most 4 sips, 2 sips per
-  poured bottle) and `travelers_flask` (at most 6 sips, 2 sips per poured bottle). Each has a crafting
-  recipe under `artisanbrewing:vessel_<id>`. Pouring and decanting are two-handed: vessel in main hand,
-  bottle in off hand. Different brews cannot mix in one vessel.
+  shows six motes of daylight and three wisps in the tint of the recipe and shows a hint on the Action
+  Bar. The inspection is visual only and makes no sound. The frame never rotates unless the player sneaks. A rapid
+  click is answered once, a 500 millisecond cooldown holds the feedback back while the frame stays
+  locked, an unknown recipe answers with a readable name and a warm amber color, and the built-in
+  fallback ensures the hint is shown even when the server's messages file predates the key or empties
+  it. The answer comes from the frame change event alone, so the motes, the wisps, and the
+  hint can never be answered twice for one click.
+- **Vessels.** The shipped `vessels.yml` defines two presets: `carafe` (at most 3 sips, 1 sip per
+  poured bottle) and `travelers_flask` (at most 6 sips, 1 sip per poured bottle). Each has a crafting
+  recipe under `artisanbrewing:vessel_<id>`, and an ingredient may be `vessel:<id>`, so the traveler's
+  flask is crafted from the empty carafe. Pouring and decanting are two-handed and work with either
+  hand holding the vessel. A different recipe is refused, a different quality dilutes to the weak tier,
+  the score and the duration of every effect are the weighted average cut down, a partly drunk bottle
+  is refused, a refused transfer cancels the click, and one click moves liquid once. A vessel stores
+  clean water instead of refusing water entirely: it takes a pip from a source or an idle cauldron and
+  gives it back to a cauldron.
+  Water and brew never share a vessel. An empty vessel grants no effect and cannot be drunk.
+  The brewing station refuses a vessel with a hint to bottle the brew first.
+- **CI pipeline.** GitHub Actions runs the build, the jar audit, the spec validation, and the smoke
+  test on Paper 26.1.2, 26.2, and 26.3 for every push and pull request, on Linux and on Windows. A
+  release is published by hand from the verified artifact.
 
 ## v0.9.0 — *Terroir & Mortar* `[Planned]`
 
@@ -109,12 +122,13 @@ Looks and taste.
 | :--- | :--- | :--- |
 | D1 | `owner_uuid` is separate from the harvester | Starting a batch and taking a bottle are different acts; naming and aging belong to the owner |
 | D2 | The modifier pipeline is ordered, capped, and sampled once at recipe lock | A batch must not change its own rules halfway through, and no modifier may run away |
-| D3 | Multi-sip splits a fixed total of effect-seconds | Four sips are four weaker sips, never more power than one bottle |
+| D3 | A sip carries the full undivided dose of its bottle | A vessel holds several doses of one brew, and no pour or decant ever cuts the power of a brew |
 | D4 | Every new payload field is registered in `ext` | The schema version stays `v: 1` and old items keep parsing |
 | D5 | Extraction uses `System.nanoTime()`, aging uses wall-clock | A brew must survive a restart; a cask must age while the server is down |
 | D6 | Prepared ingredients match through one `IngredientMatcher` | Grinding and drying must not touch the session rules, and other plugins need the same door |
 | D7 | An unknown vessel falls back to the plain `GLASS_BOTTLE` | A missing config never produces a broken item |
-| D8 | A cask ages only inside an opt-in `BARREL` | Nothing changes a bottle without the player asking for it |
+| D8 | A vessel stores clean water | A vessel is a container for liquids, and the plugin takes water over itself rather than leaving the vessel to vanilla |
+| D9 | A cask ages only inside an opt-in `BARREL` | Nothing changes a bottle without the player asking for it |
 
 ## Architectural Guardrails
 
