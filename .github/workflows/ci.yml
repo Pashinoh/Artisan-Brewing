@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - main
-      - 'fix/**'
-      - 'feat/**'
     paths-ignore:
       - 'docs/**'
       - '**.md'
@@ -140,11 +138,13 @@ jobs:
           path: build/libs
 
       - name: Restore the Paper server
-        # The whole paper-smoke tree is cached: the downloaded server jar, the
-        # libraries that Paper fetches on the first start, and the run folders.
+        # The downloaded server jar and the libraries that Paper fetches on the
+        # first start are cached; the cache is read-only off main.
         uses: actions/cache@v4
         with:
-          path: ${{ runner.temp }}/paper-smoke
+          path: |
+            ${{ runner.temp }}/paper-smoke/*/paper.jar
+            ${{ runner.temp }}/paper-smoke/run/*/libraries
           key: paper-${{ matrix.paper-version }}-${{ hashFiles('scripts/smoke-test.ps1') }}
           restore-keys: |
             paper-${{ matrix.paper-version }}-
