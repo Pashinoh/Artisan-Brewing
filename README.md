@@ -6,7 +6,8 @@ thermal-extraction brewing station. No client mod, no resource pack, no NMS.
 ## Quick Start
 
 1. Requirements: PaperMC 26.1+, Java 25.
-2. Download the release jar from the [releases page](https://github.com/Pashinoh/Artisan-Brewing/releases)
+2. Download the release jar (`artisan-brewing-0.8.5.jar`) from the
+   [releases page](https://github.com/Pashinoh/Artisan-Brewing/releases)
    and drop it into `plugins/`.
 3. Restart the server. Paper resolves the Kotlin stdlib from Maven Central on first load; an
    air-gapped server must pre-seed `org.jetbrains.kotlin:kotlin-stdlib:2.4.21` and `org.jetbrains:annotations:13.0`
@@ -31,9 +32,10 @@ thermal-extraction brewing station. No client mod, no resource pack, no NMS.
 - A vessel holds a brew OR clean water, never both. Right-click a water source, a waterlogged block,
   or an idle cauldron with an empty vessel to scoop water; right-click a cauldron with a water
   vessel to pour it back. One click moves liquid once.
-- Right-click an item frame that holds a brewed drink to smell it: two wisps in the tint of the
-  recipe, a quiet inhale, and a hint on the Action Bar. A sneaking player keeps the vanilla frame
-  behavior, and rotates the frame if it holds a brew.
+- Right-click an item frame that holds a brewed drink to smell it: four wisps in the tint of the
+  recipe, an inhale, and a hint on the Action Bar. A sneaking player keeps the vanilla frame
+  behavior, and rotates the frame if it holds a brew. A rapid click is answered once, and the frame
+  never rotates on its own.
 - Pouring into or scooping into a vessel that holds the opposite liquid type is refused with a
   warning.
 

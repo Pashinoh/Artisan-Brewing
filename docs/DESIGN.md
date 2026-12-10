@@ -1,6 +1,6 @@
 # Artisan Brewing — Design & Technical Specification
 
-**Status:** v0.8.5-beta.1 *Sips, Scents & Vessels* implemented and stabilized on `fix/v0.8.5-stabilization` — the unit suite and the smoke test on Paper 26.1.2 / 26.2 / 26.3 pass
+**Status:** v0.8.5 *Sips, Scents & Vessels* — the unit suite and the smoke test on Paper 26.1.2 / 26.2 / 26.3 pass
 **Baseline:** PaperMC 26.1+ (`api-version: '26.1'`), Java 25, Kotlin 2.4.21, Gradle 9.9.3
 **Contract:** `openspec/specs/` is the **sole normative source**. `docs/DESIGN.md` and `docs/ROADMAP.md` are narrative and never override it; when they disagree, the spec wins.
 
@@ -123,11 +123,13 @@ The brewing station never sees a vessel as an ingredient — it refuses a vessel
 
 ### 2.7 Aroma inspection
 
-Right-clicking an `ITEM_FRAME` or `GLOW_ITEM_FRAME` that holds a brewed drink releases two subtle wisps in the tint of the recipe, plays a quiet inhale, and shows a qualitative hint on the Action Bar for 1.5 seconds (the display name of the recipe, the tier, the heat source, no numbers). A sneaking player is not answered; the frame retains its vanilla behavior for placing and rotation. The inspection runs only from the interaction event; the plugin never scans the world for frames.
+Right-clicking an `ITEM_FRAME` or `GLOW_ITEM_FRAME` that holds a brewed drink releases four subtle wisps in the tint of the recipe, plays an inhale, and shows a qualitative hint on the Action Bar for 1.5 seconds (the display name of the recipe, the tier, the heat source, no numbers). A sneaking player is not answered; the frame retains its vanilla behavior for placing and rotation. The inspection runs only from the interaction event; the plugin never scans the world for frames.
 
-The wisps are `Particle.Spell` particles that carry the color of the recipe as their data. One click answers once: Paper reports a right click on an entity both as `PlayerInteractEntityEvent` and as `PlayerInteractAtEntityEvent`. The interaction is cancelled for the main hand, for the off hand, and for the at-entity variant, but the feedback belongs to the main hand of the click only, so the wisps are released once and not twice. A frame that holds a vessel without a brew is left alone, because an empty vessel has no recipe to name.
+The wisps are `Particle.Spell` particles that carry the color of the recipe as their data. They float 0.25 blocks in front of the frame, far enough to stay clear of the wall block the frame hangs on, and the inhale plays at volume 0.5 so it is audible without being loud. One click answers once: Paper reports a right click on an entity both as `PlayerInteractEntityEvent` and as `PlayerInteractAtEntityEvent`. The interaction is cancelled for the main hand, for the off hand, and for the at-entity variant, but the feedback belongs to the main hand of the click only, so the wisps are released once and not twice. A frame that holds a vessel without a brew is left alone, because an empty vessel has no recipe to name.
 
-Rotation of a framed brew is cancelled at `EventPriority.LOWEST` with `ignoreCancelled = true`, unless the player sneaks. The built-in fallback ensures the aroma hint is shown even when the server's messages file predates the key: `MessageConfig` always provides `aroma.hint` as a built-in default, server file wins, then packaged messages, then built-in.
+A rapid click is answered once: the frame stays locked, but the wisps, the cue, and the hint wait 500 milliseconds before they answer the same player again. The answer is sent while the HUD lock holds the line for 1.5 seconds, so the status of a brewing station cannot overwrite the hint on the next tick.
+
+Rotation of a framed brew is cancelled at `EventPriority.LOWEST` with `ignoreCancelled = true`, unless the player sneaks. The built-in fallback ensures the aroma hint is shown even when the server's messages file predates the key or empties it: `MessageConfig` always provides `aroma.hint` as a built-in default, server file wins, then packaged messages, then built-in.
 
 ### 2.8 Public API
 
@@ -257,7 +259,7 @@ The subcommands, recipe ids, tiers, and online players are offered by tab comple
 
 | Layer | Command |
 | :--- | :--- |
-| Pure unit tests (JUnit 5) — 243 tests | `.\gradlew.bat test --no-daemon` |
+| Pure unit tests (JUnit 5) — 248 tests | `.\gradlew.bat test --no-daemon` |
 | Build gate — warnings as errors, unused imports, jar packaging | `.\gradlew.bat build --no-daemon` |
 | Jar audit — no shaded libraries, no `net/minecraft` references | `powershell -ExecutionPolicy Bypass -File scripts\audit-jar.ps1` |
 | Cross-version load test on Paper 26.1.2 / 26.2 / 26.3 | `powershell -ExecutionPolicy Bypass -File scripts\smoke-test.ps1` |

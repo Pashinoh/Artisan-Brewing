@@ -7,11 +7,11 @@ Establishing the diegetic smell of a brewed drink: what a right click on an item
 ## ADDED Requirements
 
 ### Requirement: A framed brew can be smelled
-The system SHALL answer a right click on an `ITEM_FRAME` or a `GLOW_ITEM_FRAME` that holds an item with a valid brewing payload by cancelling the interaction, releasing two subtle wisps in the tint of the recipe of that brew, and playing a quiet inhale cue.
+The system SHALL answer a right click on an `ITEM_FRAME` or a `GLOW_ITEM_FRAME` that holds an item with a valid brewing payload by cancelling the interaction, releasing four subtle wisps in the tint of the recipe of that brew, and playing a quiet inhale cue.
 
 #### Scenario: A framed brew is smelled
 - **WHEN** a player right-clicks an `ITEM_FRAME` that holds a brewed bottle
-- **THEN** the interaction is cancelled, two wisps in the tint of the recipe appear at the frame, and a quiet inhale cue plays
+- **THEN** the interaction is cancelled, four wisps in the tint of the recipe appear at the frame, and a quiet inhale cue plays
 
 #### Scenario: A glowing frame is smelled
 - **WHEN** a player right-clicks a `GLOW_ITEM_FRAME` that holds a brewed bottle
@@ -35,6 +35,13 @@ The system SHALL cancel the interaction of a right click on a frame that holds a
 #### Scenario: The off hand is cancelled but silent
 - **WHEN** a player right-clicks a frame with the off hand
 - **THEN** the interaction is cancelled and no wisp and no cue play
+
+### Requirement: A rapid click is not answered twice
+The system SHALL answer a player at most once every five hundred milliseconds, so that a rapid right click keeps the frame locked without repeating the wisps and the inhale.
+
+#### Scenario: A rapid click is silent
+- **WHEN** a player right-clicks a frame that holds a brew twice within five hundred milliseconds
+- **THEN** the second click is cancelled and no wisp and no cue play
 
 ### Requirement: A framed brew never rotates
 The system SHALL cancel a rotation of an item frame that holds a brew, so that the aroma of the brew cannot be turned to the wall, and SHALL leave the rotation to a sneaking player.
@@ -62,6 +69,10 @@ The system SHALL show an aroma hint in the Action Bar for 1.5 seconds when a fra
 - **WHEN** the aroma hint is shown
 - **THEN** no line of the hint shows a score, a duration, or a number of seconds
 
+#### Scenario: The hint survives the station status
+- **WHEN** a player smells a framed brew while a brewing station is in sight
+- **THEN** the hint stays on the Action Bar for one and a half seconds
+
 ### Requirement: A sneaking player keeps the vanilla frame
 The system SHALL NOT cancel the interaction when a sneaking player right-clicks an item frame, so that placing and rotating a frame keeps working as in vanilla.
 
@@ -84,8 +95,12 @@ The system SHALL leave a frame that holds a vessel without a brew alone, so that
 - **THEN** the interaction is not cancelled and no wisp and no cue play
 
 ### Requirement: The aroma hint is always available
-The system SHALL provide the aroma hint as a built-in fallback of the message configuration, so that the hint is shown even when the messages file of the server predates it.
+The system SHALL provide the aroma hint as a built-in fallback of the message configuration, so that the hint is shown even when the messages file of the server predates it or empties it.
 
 #### Scenario: The hint survives an older messages file
 - **WHEN** the messages file of the server carries no aroma hint
+- **THEN** the aroma hint is still shown in the Action Bar
+
+#### Scenario: The hint survives an empty messages file
+- **WHEN** the messages file of the server carries an empty aroma hint
 - **THEN** the aroma hint is still shown in the Action Bar

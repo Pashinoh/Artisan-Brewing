@@ -158,13 +158,13 @@ The recipes are registered when the plugin is enabled and after every configurat
 
 `PlayerInteractEntityEvent` is the only source of the inspection. The listener looks at the entity, checks that it is an item frame or a glowing item frame, reads the item inside the frame, and answers with the wisps, the cue, and the Action Bar hint.
 
+**Answer details.** The answer releases four wisps at an offset of 0.25 blocks in front of the frame along `frame.facing.direction` (the offset prevents the wisps from clipping into the wall block), the inhale plays at volume 0.5, and a per-player cooldown of 500 milliseconds (measured with `System.nanoTime()`) holds the answer back while the frame stays locked. The Action Bar hint is sent while the HUD lock holds the line for 1.5 seconds (30 ticks) for `player.uniqueId`, so `CauldronVisualTask` cannot overwrite the hint on the next tick with the status of a brewing station. The message configuration provides a built-in fallback: when the server file misses the `aroma.hint` key or empties it, the packaged messages are checked, then `MessageConfig` supplies its built-in text.
+
 A sneaking player is not answered at all and the interaction is not cancelled, so placing and rotating a frame keeps working. A frame that holds something without a valid payload is left alone, and so is a frame that holds a vessel without a brew, because an empty vessel has no recipe to name.
 
 The answer is given once per click. Paper reports a right click on an entity twice, once as `PlayerInteractEntityEvent` and once as `PlayerInteractAtEntityEvent`. The listener ignores the at-entity variant and cancels the interaction for both the main hand and the off hand. The feedback (wisps, cue, Action Bar hint) is emitted exactly once, only when the event is NOT a `PlayerInteractAtEntityEvent` and the hand is `EquipmentSlot.HAND`. The wisps are `Particle.Spell` particles that carry the color of the recipe as their data, because the spell particle is the vanilla particle that takes a color.
 
 Additionally, rotation of a frame that holds a brew is cancelled at `EventPriority.LOWEST` with `ignoreCancelled = true`, unless the player sneaks. This prevents a player from turning an aromatic brew to face the wall.
-
-The built-in fallback ensures the aroma hint is shown even when the server's messages file predates the key: `MessageConfig` always provides `aroma.hint` as a built-in default, server file wins, then packaged messages, then built-in.
 
 Scanning the world for frames was rejected outright: it would cost a task tick for a feature that only makes sense in the moment of a click.
 
@@ -216,6 +216,7 @@ A material-only ingredient list was rejected because it cannot express an upgrad
 - **The prerequisite is registered as a snapshot of the empty vessel.** The item the recipe asks for is built when the recipe is registered, so a change to the look of a vessel is only picked up by the next configuration reload.
 - **The blended score is cut down, so a vessel drifts downward as it is filled.** A vessel that receives bottles of a slightly better score never rises above the score it already had. That is the price of never promoting a brew by a rounding, and it is the reason the rule is stated as a floor rather than as an average.
 - **A different quality dilutes a vessel to the weak tier.** When a brew of a different quality is poured into a vessel, the vessel becomes `QualityTier.WEAK` and loses its potency bonus. Two artisan brews keep the artisan tier, and their potency bonus follows the blended score.
+- **A rapid click is silent on the second click.** A player who clicks twice in half a second sees the answer once, which keeps the screen calm and the cue quiet, and the frame still stays locked.
 
 ## Migration Plan
 

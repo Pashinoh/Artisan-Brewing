@@ -45,7 +45,7 @@
 ## 7. Aroma inspection
 
 - [x] 7.1 Add `listener/AromaInspectListener.kt` that answers `PlayerInteractEntityEvent` for an item frame or a glowing item frame that holds an item with a valid payload, cancelling the interaction — verify: a test asserts that the interaction of a framed brew is cancelled and that the interaction of a frame without a brew is not
-- [x] 7.2 Release two subtle wisps in the tint of the recipe of the brew and play a quiet inhale cue, both taken from `SensoryCues` — verify: the test asserts the particle count and the sound of the answer
+- [x] 7.2 Release four subtle wisps in the tint of the recipe of the brew and play a quiet inhale cue, both taken from `SensoryCues` — verify: the test asserts the particle count and the sound of the answer
 - [x] 7.3 Show the aroma hint in the Action Bar for 1.5 seconds through `HudPriorityLock`, naming the display name of the recipe, the qualitative tier cue, and the heat source, and carrying no number — verify: a test asserts the content of the hint and that no second count is in it
 - [x] 7.4 Leave a sneaking player alone, so that the frame still rotates and the interaction is not cancelled — verify: a test asserts that a sneaking click is not answered and not cancelled
 - [x] 7.5 Handle `PlayerItemFrameChangeEvent` at `EventPriority.LOWEST` with `ignoreCancelled = true`: cancel rotation of a frame that holds a brew unless the player sneaks — verify: tests assert rotation is cancelled for a brew, allowed for empty vessel, allowed for sneaking player
@@ -108,3 +108,12 @@
 - [x] 13.10 Built-in fallback for aroma hint — verify: `MessageConfig` test asserts the hint is shown even when the messages file lacks `aroma.hint`
 - [x] 13.11 Sync documentation with all changes — verify: docs/DESIGN.md, docs/ROADMAP.md, CHANGELOG.md, README.md reflect all new behaviors
 - [x] 13.12 Run documentation validation and four gates — verify: `openspec validate --all --strict` reports 0 failed, build passes, jar audit passes, smoke test passes
+
+## 14. The release of v0.8.5
+
+- [x] 14.1 Release four wisps at an offset of 0.25 blocks and an inhale at volume 0.5 — verify: `AromaInspectListenerTest` asserts the particle count, the offset, and the spell data
+- [x] 14.2 Hold the answer back for 500 milliseconds per player — verify: the listener test asserts that a second click inside the cooldown releases no wisp and no cue, and that the answer returns after the cooldown
+- [x] 14.3 Send the hint while the HUD lock holds the line for 1.5 seconds — verify: the listener test asserts that the HUD is held after the answer
+- [x] 14.4 Never let the aroma hint go silent — verify: the listener test asserts that a missing and a blank aroma hint still render the hint
+- [x] 14.5 Promote the project version to 0.8.5 and sync the changelog, the design document, the roadmap, and the readme — verify: the documents name the release version and carry no stale beta version
+- [x] 14.6 Run the four gates on the settled state — verify: `.\gradlew.bat clean build --no-daemon` reports `BUILD SUCCESSFUL`, the jar audit reports `OVERALL: PASS`, the smoke test reports 26.1.2, 26.2, and 26.3 all `PASS`, and `openspec validate --all --strict` reports 0 failed

@@ -6,10 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The normative behavioral contract lives in
 [`openspec/specs/`](openspec/specs/); planned work lives in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
-## [Unreleased]
+## [0.8.5] - 2026-12-10 — *Sips, Scents & Vessels*
 
-The stabilization of the v0.8.5 beta: the aroma crash is gone, a vessel is a container that stores
-clean water, and the two hands make exactly one decision per click.
+The stable release of *Sips, Scents & Vessels*: a vessel blends the brews it receives and carries
+clean water, the aroma of a framed brew never floods the screen, and the two hands make exactly one
+decision per click.
 
 ### Fixed
 
@@ -18,6 +19,12 @@ clean water, and the two hands make exactly one decision per click.
 - One click on a frame answers once: the interaction is cancelled for the main hand, for the off hand,
   and for the at-entity variant, but the wisps and the cue play only for the main hand, and a frame
   that holds a vessel without a brew is left alone.
+- A rapid click is answered once: the frame stays locked, but the wisps, the cue, and the hint wait
+  500 milliseconds before they answer again.
+- The aroma hint is never silent: a missing or an empty `aroma.hint` in the messages file of the
+  server falls back to the packaged text and then to the built-in text.
+- The hint owns the Action Bar for 1.5 seconds: it is sent while the HUD lock holds the line, so the
+  status of a brewing station cannot overwrite it on the next tick.
 - Rotation of a framed brew is cancelled at lowest priority, so the aroma cannot be turned to the
   wall, but a sneaking player can still rotate frames.
 - Drinking an empty vessel is refused: the consume event is cancelled, the glass taps dull, and the
@@ -52,6 +59,9 @@ clean water, and the two hands make exactly one decision per click.
   brew first.
 - A different quality dilutes a vessel to the weak tier when the recipe matches.
 - The `is_water` flag in the payload `ext` indicates when a vessel holds clean water.
+- The aroma answer releases four wisps 0.25 blocks in front of the frame, so the wisps no longer
+  clip into the wall block, and the inhale plays at volume 0.5 instead of 0.25.
+- The project version is `0.8.5`; the artifact is `artisan-brewing-0.8.5.jar`.
 
 ### Added
 

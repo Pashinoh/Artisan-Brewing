@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.server"
-version = "0.8.5-beta.1"
+version = "0.8.5"
 
 base {
     archivesName.set("artisan-brewing")

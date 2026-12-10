@@ -38,17 +38,18 @@ thermal-extraction station.
 - **Support.** Full Paper 26+ support: releases 26.1 through 26.3 are covered by the automatic
   smoke test, and any newer 26.x release still loads with a warning.
 
-## v0.8.5 — *Sips, Scents & Vessels* `[Beta]`
+## v0.8.5 — *Sips, Scents & Vessels* `[Verified]`
 
 A bottle becomes a portion, a portion can be smelled, and the vessel decides the portion.
 
 - **Multi-Sip.** `sips_left` and `sips_total` in the payload `ext`. A sip is one full dose, so the effect time of a drink is never divided and never cut down. The lore shows pips (`◉` for remaining, `○` for consumed), never seconds, and the number of pips of a vessel is the capacity of its preset.
 - **Aroma Inspection.** Right-clicking an `ITEM_FRAME` or `GLOW_ITEM_FRAME` that holds a brewed drink
-  releases two colored wisps, plays a quiet inhale, and shows a hint on the Action Bar for 1.5 seconds
+  releases four colored wisps, plays an inhale, and shows a hint on the Action Bar for 1.5 seconds
   (recipe name, tier, heat source). Sneak-clicking places or rotates the frame without destroying it.
-  One click answers once, a framed brew never rotates unless the player sneaks, and the click is
-  cancelled for both hands (feedback emitted only for the main hand). The built-in fallback ensures
-  the hint is shown even when the server's messages file predates the key.
+  One click answers once, a rapid click waits 500 milliseconds before it answers again, a framed brew
+  never rotates unless the player sneaks, and the click is cancelled for both hands (feedback emitted
+  only for the main hand). The built-in fallback ensures the hint is shown even when the server's
+  messages file predates the key or empties it.
 - **Vessels.** The shipped `vessels.yml` defines two presets: `carafe` (at most 3 sips, 1 sip per
   poured bottle) and `travelers_flask` (at most 6 sips, 1 sip per poured bottle). Each has a crafting
   recipe under `artisanbrewing:vessel_<id>`, and an ingredient may be `vessel:<id>`, so the traveler's
