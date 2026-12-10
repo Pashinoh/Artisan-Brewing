@@ -7,6 +7,7 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Material
 import org.bukkit.Particle
 import org.bukkit.block.BlockFace
+import org.bukkit.configuration.file.YamlConfiguration
 import org.bukkit.entity.ItemFrame
 import org.bukkit.event.player.PlayerInteractAtEntityEvent
 import org.bukkit.event.player.PlayerInteractEntityEvent
@@ -50,7 +51,7 @@ class AromaInspectListenerTest : PluginTestBase() {
         val particles = world.spawnedParticles
         assertEquals(1, particles.size)
         assertEquals(Particle.EFFECT, particles.first().particle())
-        assertEquals(2, particles.first().count())
+        assertEquals(4, particles.first().count())
         assertTrue(
             player.getHeardSounds().any { it.sound.contains("breath", ignoreCase = true) },
             player.getHeardSounds().toString()
@@ -75,7 +76,7 @@ class AromaInspectListenerTest : PluginTestBase() {
         smell(frame)
 
         val wisp = world.spawnedParticles.first()
-        val expected = frame.location.add(BlockFace.NORTH.direction.multiply(0.15))
+        val expected = frame.location.add(BlockFace.NORTH.direction.multiply(0.25))
         assertEquals(expected.x, wisp.x(), 0.0001)
         assertEquals(expected.y, wisp.y(), 0.0001)
         assertEquals(expected.z, wisp.z(), 0.0001)
@@ -209,5 +210,65 @@ class AromaInspectListenerTest : PluginTestBase() {
         assertTrue(plain.contains("Artisan"), plain)
         assertTrue(plain.contains("Campfire"), plain)
         assertFalse(Regex("\\d").containsMatchIn(plain), plain)
+    }
+
+    @Test
+    fun theHintHoldsTheActionBar() {
+        smell(frameWith(bottle()))
+
+        assertTrue(plugin.visualTask().isHudHeld(player))
+    }
+
+    @Test
+    fun aRapidClickIsCancelledButNotAnsweredAgain() {
+        val frame = frameWith(bottle())
+
+        smell(frame)
+        val second = smell(frame)
+
+        // The frame stays locked, but the wisps and the inhale do not repeat.
+        assertTrue(second.isCancelled)
+        assertEquals(1, world.spawnedParticles.size)
+        assertEquals(1, player.getHeardSounds().size)
+    }
+
+    @Test
+    fun theAnswerComesBackAfterTheCooldown() {
+        val frame = frameWith(bottle())
+        smell(frame)
+
+        Thread.sleep(550)
+        smell(frame)
+
+        assertEquals(2, world.spawnedParticles.size)
+        assertEquals(2, player.getHeardSounds().size)
+    }
+
+    @Test
+    fun theHintSurvivesAnOlderMessagesFile() {
+        val config = YamlConfiguration()
+        config.set("command.info-header", "<red>Custom Header")
+        plugin.messages().load(config)
+
+        smell(frameWith(bottle()))
+
+        val plain = PlainTextComponentSerializer.plainText()
+            .serialize(requireNotNull(player.nextActionBar()))
+        assertTrue(plain.contains("Aroma of"), plain)
+        assertTrue(plain.contains("Sunset Honey"), plain)
+    }
+
+    @Test
+    fun theHintSurvivesABlankMessagesFile() {
+        val config = YamlConfiguration()
+        config.set("aroma.hint", "")
+        plugin.messages().load(config)
+
+        smell(frameWith(bottle()))
+
+        val plain = PlainTextComponentSerializer.plainText()
+            .serialize(requireNotNull(player.nextActionBar()))
+        assertTrue(plain.contains("Aroma of"), plain)
+        assertTrue(plain.contains("Sunset Honey"), plain)
     }
 }

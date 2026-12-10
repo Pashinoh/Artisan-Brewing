@@ -137,16 +137,24 @@ object SensoryCues {
     const val PIP_EMPTY = "○"
 
     /** Wisps that answer the smell of a brew. */
-    const val AROMA_WISP_COUNT = 2
+    const val AROMA_WISP_COUNT = 4
 
     /** Distance in front of the frame the aroma wisps float at. */
-    const val AROMA_OFFSET = 0.15
+    const val AROMA_OFFSET = 0.25
 
-    /** Volume of the quiet inhale that answers the smell of a brew. */
-    const val AROMA_VOLUME = 0.25f
+    /** Volume of the inhale that answers the smell of a brew. */
+    const val AROMA_VOLUME = 0.5f
 
-    /** Pitch of the quiet inhale that answers the smell of a brew. */
+    /** Pitch of the inhale that answers the smell of a brew. */
     const val AROMA_PITCH = 1.0f
+
+    /**
+     * Time between two answers of the same player, in nanoseconds.
+     *
+     * The frame stays locked while the cooldown runs, so a rapid click never
+     * floods the screen with wisps and never repeats the inhale.
+     */
+    const val AROMA_COOLDOWN_NANOS = 500_000_000L
 
     /**
      * The pip line of a drink: one pip per sip of the drink, a filled pip for

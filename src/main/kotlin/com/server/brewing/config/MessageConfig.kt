@@ -41,8 +41,14 @@ class MessageConfig {
             if (!config.isString(key)) {
                 continue
             }
+            val text = config.getString(key, "") ?: ""
+            if (text.isBlank() && alwaysAnswered(key)) {
+                // A blank aroma hint would silence the answer, so the
+                // packaged text is used instead.
+                continue
+            }
             serverKeys.add(key)
-            raw[key] = config.getString(key, "") ?: ""
+            raw[key] = text
         }
         var filled = 0
         for ((key, text) in packagedMessages()) {
@@ -78,9 +84,31 @@ class MessageConfig {
         if (precompiled != null) {
             return precompiled
         }
-        val text = raw[key] ?: BUILT_IN[key] ?: return Component.text(key)
+        val text = textOf(key) ?: return Component.text(key)
         return miniMessage.deserialize(text, *placeholders)
     }
+
+    /**
+     * The text of a message: the server file, then the packaged file, then the
+     * built-in text.
+     *
+     * A key the plugin always answers with never stays blank, so a server file
+     * that empties it cannot silence the answer.
+     */
+    private fun textOf(key: String): String? {
+        val stored = raw[key]
+        if (stored != null && !(stored.isBlank() && alwaysAnswered(key))) {
+            return stored
+        }
+        return BUILT_IN[key] ?: stored
+    }
+
+    /**
+     * True for the keys the plugin always answers with: the aroma hint and
+     * every built-in text.
+     */
+    private fun alwaysAnswered(key: String): Boolean =
+        key.startsWith("aroma.") || BUILT_IN.containsKey(key)
 
     /**
      * Renders raw MiniMessage text, for example lore taken from `recipes.yml`.

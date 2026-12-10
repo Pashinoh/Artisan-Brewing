@@ -81,6 +81,12 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
     }
 
     /**
+     * True while the Action Bar of the player is held by an interaction
+     * message, so the station status cannot overwrite it.
+     */
+    fun isHudHeld(player: Player): Boolean = hudLock.isHeld(player.uniqueId, System.nanoTime())
+
+    /**
      * Players grouped by the cauldron they are looking at, per world.
      */
     private fun targetedViewers(players: List<Player>): Map<UUID, Map<PackedBlockPos, List<Player>>> {
