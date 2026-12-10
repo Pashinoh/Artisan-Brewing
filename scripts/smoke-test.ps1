@@ -4,21 +4,29 @@ param(
     [string[]]$Versions = @("26.1.2", "26.2", "26.3"),
     # Where the Paper jars and the run folders live. The CI passes the temp
     # folder of the runner, so the downloaded jars can be cached between runs.
-    [string]$CacheRoot = "$env:LOCALAPPDATA\Temp\opencode\paper-smoke"
+    [string]$CacheRoot = ""
 )
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
-$PluginJars = Get-ChildItem "$RepoRoot\build\libs\*.jar" -Filter "artisan-brewing*.jar" | Sort-Object LastWriteTime -Descending
+$IsWindowsHost = ($env:OS -eq "Windows_NT")
+if (-not $CacheRoot) {
+    if ($env:LOCALAPPDATA) {
+        $CacheRoot = Join-Path $env:LOCALAPPDATA "Temp/opencode/paper-smoke"
+    } else {
+        $CacheRoot = Join-Path ([System.IO.Path]::GetTempPath()) "opencode/paper-smoke"
+    }
+}
+$PluginJars = Get-ChildItem -Path (Join-Path $RepoRoot "build/libs/*.jar") -Filter "artisan-brewing*.jar" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending
 if (-not $PluginJars) {
     Write-Host "Building plugin jar..."
     Push-Location $RepoRoot
-    & .\gradlew.bat build
+    if ($IsWindowsHost) { & .\gradlew.bat build } else { & ./gradlew build }
     Pop-Location
-    $PluginJars = Get-ChildItem "$RepoRoot\build\libs\*.jar" -Filter "artisan-brewing*.jar" | Sort-Object LastWriteTime -Descending
+    $PluginJars = Get-ChildItem -Path (Join-Path $RepoRoot "build/libs/*.jar") -Filter "artisan-brewing*.jar" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending
 }
 if (-not $PluginJars) {
-    Write-Error "No plugin jar found in build\libs"
+    Write-Error "No plugin jar found in build/libs"
     exit 1
 }
 $PluginJarPath = $PluginJars[0].FullName
@@ -38,17 +46,17 @@ foreach ($version in $Versions) {
     elseif ($version -like "26.2*") { $versionNorm = "26.2" }
     elseif ($version -like "26.3*") { $versionNorm = "26.3" }
     
-    $cacheDir = "$BaseCacheDir/$versionNorm"
-    $cacheJar = "$cacheDir/paper.jar"
-    $runDir = "$BaseCacheDir/run/$versionNorm"
-    $logFile = "$BaseCacheDir/logs/$versionNorm.log"
-    $repoLogDir = "$RepoRoot/build/smoke-logs"
-    $repoLogFile = "$repoLogDir/$versionNorm.log"
-    
+    $cacheDir = Join-Path $BaseCacheDir $versionNorm
+    $cacheJar = Join-Path $cacheDir "paper.jar"
+    $runDir = Join-Path (Join-Path $BaseCacheDir "run") $versionNorm
+    $logFile = Join-Path (Join-Path $BaseCacheDir "logs") "$versionNorm.log"
+    $repoLogDir = Join-Path $RepoRoot "build/smoke-logs"
+    $repoLogFile = Join-Path $repoLogDir "$versionNorm.log"
+
     # Create directories
-    New-Item -ItemType Directory -Force -Path "$BaseCacheDir/logs" | Out-Null
+    New-Item -ItemType Directory -Force -Path (Join-Path $BaseCacheDir "logs") | Out-Null
     New-Item -ItemType Directory -Force -Path $repoLogDir | Out-Null
-    New-Item -ItemType Directory -Force -Path "$BaseCacheDir/console" | Out-Null
+    New-Item -ItemType Directory -Force -Path (Join-Path $BaseCacheDir "console") | Out-Null
     
     # Download Paper if not cached
     if (-not (Test-Path $cacheJar)) {
@@ -84,10 +92,10 @@ foreach ($version in $Versions) {
     
     # Prepare server directory
     New-Item -ItemType Directory -Force -Path $runDir | Out-Null
-    Copy-Item -Path $cacheJar -Destination "$runDir/paper.jar" -Force
+    Copy-Item -Path $cacheJar -Destination (Join-Path $runDir "paper.jar") -Force
     $port = $BasePort + ($Versions.IndexOf($version) + 1)
-    Set-Content -Path "$runDir/eula.txt" -Value "eula=true"
-    
+    Set-Content -Path (Join-Path $runDir "eula.txt") -Value "eula=true"
+
     $serverProps = @"
 online-mode=false
 level-type=flat
@@ -97,33 +105,30 @@ spawn-protection=0
 max-players=1
 server-port=$port
 "@
-    Set-Content -Path "$runDir/server.properties" -Value $serverProps
-    
-    if (-not (Test-Path "$runDir/plugins")) {
-        New-Item -ItemType Directory -Force -Path "$runDir/plugins" | Out-Null
+    Set-Content -Path (Join-Path $runDir "server.properties") -Value $serverProps
+
+    $pluginsDir = Join-Path $runDir "plugins"
+    if (-not (Test-Path $pluginsDir)) {
+        New-Item -ItemType Directory -Force -Path $pluginsDir | Out-Null
     }
-    Copy-Item -Path $PluginJarPath -Destination "$runDir/plugins/artisan-brewing.jar" -Force
-    
+    Copy-Item -Path $PluginJarPath -Destination (Join-Path $pluginsDir "artisan-brewing.jar") -Force
+
     # Delete the data folder of an earlier run, so the server starts from the packaged
     # configuration. A stale messages.yml would only warn about the keys it misses.
-    if (Test-Path "$runDir/plugins/ArtisanBrewing") {
-        Remove-Item "$runDir/plugins/ArtisanBrewing" -Force -Recurse -ErrorAction SilentlyContinue
+    if (Test-Path (Join-Path $pluginsDir "ArtisanBrewing")) {
+        Remove-Item (Join-Path $pluginsDir "ArtisanBrewing") -Force -Recurse -ErrorAction SilentlyContinue
     }
-    
+
     # Delete old log so that polling only sees output from the server instance that was just started.
-    if (Test-Path "$runDir/logs") {
-        Remove-Item "$runDir/logs/*" -Force -Recurse -ErrorAction SilentlyContinue
+    if (Test-Path (Join-Path $runDir "logs")) {
+        Remove-Item (Join-Path $runDir "logs/*") -Force -Recurse -ErrorAction SilentlyContinue
     }
     # Delete old world data. A force-stopped server could leave corrupted world files,
     # and Paper will crash when loading the world so that the plugin never becomes active.
-    if (Test-Path "$runDir/world") {
-        Remove-Item "$runDir/world" -Force -Recurse -ErrorAction SilentlyContinue
-    }
-    if (Test-Path "$runDir/world_nether") {
-        Remove-Item "$runDir/world_nether" -Force -Recurse -ErrorAction SilentlyContinue
-    }
-    if (Test-Path "$runDir/world_the_end") {
-        Remove-Item "$runDir/world_the_end" -Force -Recurse -ErrorAction SilentlyContinue
+    foreach ($world in @("world", "world_nether", "world_the_end")) {
+        if (Test-Path (Join-Path $runDir $world)) {
+            Remove-Item (Join-Path $runDir $world) -Force -Recurse -ErrorAction SilentlyContinue
+        }
     }
     
     # Start server
@@ -152,15 +157,15 @@ server-port=$port
     $stopTime = (Get-Date).AddSeconds($timeoutSeconds)
     
     # Create output log file for this run
-    $consoleLogPath = "$BaseCacheDir/console/$versionNorm.log"
-    New-Item -ItemType Directory -Force -Path "$BaseCacheDir/console" | Out-Null
+    $consoleLogPath = Join-Path (Join-Path $BaseCacheDir "console") "$versionNorm.log"
+    New-Item -ItemType Directory -Force -Path (Join-Path $BaseCacheDir "console") | Out-Null
     Set-Content -Path $consoleLogPath -Value ""
-    
-    $liveLog = "$runDir/logs/latest.log"
+
+    $liveLog = Join-Path (Join-Path $runDir "logs") "latest.log"
     # Snapshot log that is stable. Paper rotates latest.log on shutdown, so the content while
     # the server is running must be copied before the stop command is sent.
-    $snapshotLog = "$BaseCacheDir/logs/$versionNorm.log"
-    New-Item -ItemType Directory -Force -Path "$BaseCacheDir/logs" | Out-Null
+    $snapshotLog = Join-Path (Join-Path $BaseCacheDir "logs") "$versionNorm.log"
+    New-Item -ItemType Directory -Force -Path (Join-Path $BaseCacheDir "logs") | Out-Null
     if (Test-Path $snapshotLog) { Remove-Item $snapshotLog -Force }
     
     try {
