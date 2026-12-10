@@ -55,7 +55,7 @@ abstract class PluginTestBase {
             HeatSource.CAMPFIRE,
             1,
             false,
-            1.0,
+            1.25,
             false
         )
     }

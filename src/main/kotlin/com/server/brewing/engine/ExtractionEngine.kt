@@ -1,8 +1,6 @@
 package com.server.brewing.engine
 
-import kotlin.math.abs
 import kotlin.math.ceil
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -78,17 +76,50 @@ object ExtractionEngine {
     }
 
     /**
-     * Score 0-100 indicating how close the effective extraction time is to the ideal time.
+     * Score 0-100 of a harvest, aligned with the tier bands.
      *
-     * Score 100 is achieved exactly at the ideal time; score 0 when the difference reaches or
-     * exceeds the ideal duration.
+     * A burnt or ruined brew has no score at all. A weak brew climbs from 40
+     * at the steep threshold to 69 at the ideal time, and an artisan brew
+     * falls from 100 at the ideal time to 70 at the end of the ripening
+     * window. A brew that is not steep enough to harvest has no score either.
+     *
+     * @param effectiveSeconds effective extraction time
+     * @param idealSeconds     ideal extraction time of the recipe
+     * @param windowSeconds    effective ripening window
+     * @param minSteepRatio    share of the ideal time that has to pass before a harvest is allowed
      */
     @JvmStatic
-    fun score(effectiveSeconds: Double, idealSeconds: Int): Int {
-        if (idealSeconds <= 0) {
+    fun score(
+        tier: QualityTier,
+        effectiveSeconds: Double,
+        idealSeconds: Int,
+        windowSeconds: Double,
+        minSteepRatio: Double
+    ): Int {
+        if (tier == QualityTier.BURNT || idealSeconds <= 0) {
             return 0
         }
-        val deviation = abs(effectiveSeconds - idealSeconds) / idealSeconds
-        return (100.0 * (1.0 - min(1.0, deviation))).roundToInt()
+        val minSteep = idealSeconds * minSteepRatio
+        return when (tier) {
+            QualityTier.RAW -> 0
+            QualityTier.WEAK -> {
+                val span = idealSeconds - minSteep
+                val ratio = if (span <= 0.0) {
+                    1.0
+                } else {
+                    ((effectiveSeconds - minSteep) / span).coerceIn(0.0, 1.0)
+                }
+                (40.0 + 29.0 * ratio).roundToInt().coerceIn(40, 69)
+            }
+            QualityTier.ARTISAN -> {
+                val ratio = if (windowSeconds <= 0.0) {
+                    0.0
+                } else {
+                    ((effectiveSeconds - idealSeconds) / windowSeconds).coerceIn(0.0, 1.0)
+                }
+                (100.0 - 30.0 * ratio).roundToInt().coerceIn(70, 100)
+            }
+            QualityTier.BURNT -> 0
+        }
     }
 }

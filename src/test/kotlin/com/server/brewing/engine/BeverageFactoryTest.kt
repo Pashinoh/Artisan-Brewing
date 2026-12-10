@@ -41,7 +41,7 @@ class BeverageFactoryTest {
             HeatSource.CAMPFIRE,
             1,
             false,
-            1.0,
+            1.25,
             false
         )
     }
@@ -156,8 +156,11 @@ class BeverageFactoryTest {
         assertEquals("carafe", written.vesselId())
         assertEquals(2, written.sipsLeft())
         assertEquals(4, written.sipsTotal())
-        // The drink carries the duration of the recipe, never a share of it.
-        assertEquals(1200, written.baseDurationNumber())
+        // The drink carries the duration of its dose, never a share of it.
+        assertEquals(
+            mapOf("REGENERATION" to 1200, "RESISTANCE" to 600),
+            written.baseDurationByEffect()
+        )
         assertEquals(1, written.batchIndex())
     }
 
@@ -188,6 +191,42 @@ class BeverageFactoryTest {
             .customEffects
         assertEquals(2, effects.size)
         assertTrue(effects.none { it.type == org.bukkit.potion.PotionEffectType.SLOWNESS })
+    }
+
+    @Test
+    fun theScoreDecidesTheDurationOfAnArtisanBrew() {
+        assertEquals(1500, artisanDuration(100))
+        assertEquals(1080, artisanDuration(70))
+        assertEquals(1290, artisanDuration(85))
+    }
+
+    @Test
+    fun theArtisanScaleHasNoGap() {
+        assertEquals(0.90, BeverageFactory.artisanMultiplier(70, 1.25), 0.0001)
+        assertEquals(1.25, BeverageFactory.artisanMultiplier(100, 1.25), 0.0001)
+        assertEquals(1.075, BeverageFactory.artisanMultiplier(85, 1.25), 0.0001)
+    }
+
+    /**
+     * The duration of the first effect of an artisan brew with a score.
+     */
+    private fun artisanDuration(score: Int): Int {
+        val recipe = requireNotNull(plugin.recipes().byId("honey_sweet_tea"))
+        val bottle = plugin.beverages().create(
+            recipe,
+            QualityTier.ARTISAN,
+            score,
+            player,
+            HeatSource.CAMPFIRE,
+            1,
+            false,
+            1.25,
+            false
+        )
+        val effect = requireNotNull(bottle.itemMeta as? org.bukkit.inventory.meta.PotionMeta)
+            .customEffects
+            .first()
+        return effect.duration
     }
 
     private fun loreOf(item: org.bukkit.inventory.ItemStack): List<String> {

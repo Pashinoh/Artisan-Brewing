@@ -40,15 +40,20 @@ class BeverageFactory(messages: MessageConfig) {
     /**
      * Creates a drink item for a harvest result.
      *
-     * @param recipe            locked recipe
-     * @param tier              harvest quality tier
-     * @param score             score 0-100 closeness-to-ideal
-     * @param brewer            player harvesting
-     * @param heat              heat source used
-     * @param batchIndex        1-based index of this bottle within its batch
-     * @param highPrecision     true when the brew reached the high precision threshold
-     * @param durationMultiplier duration multiplier applied to every effect
-     * @param spoiled           true when the batch is ruined or burnt through its window
+     * The duration of an artisan brew follows its score, so the effects of a
+     * brew that just missed the ideal time are shorter than the effects of a
+     * perfect one. The high precision mark is a separate thing: it names the
+     * brews that reach the threshold, and it never changes a duration.
+     *
+     * @param recipe                      locked recipe
+     * @param tier                        harvest quality tier
+     * @param score                       score 0-100 of the tier band
+     * @param brewer                      player harvesting
+     * @param heat                        heat source used
+     * @param batchIndex                  1-based index of this bottle within its batch
+     * @param highPrecision               true when the brew reached the high precision threshold
+     * @param highPrecisionDurationMultiplier duration multiplier of a perfect artisan brew
+     * @param spoiled                     true when the batch is ruined or burnt through its window
      */
     fun create(
         recipe: Recipe,
@@ -58,11 +63,13 @@ class BeverageFactory(messages: MessageConfig) {
         heat: HeatSource,
         batchIndex: Int,
         highPrecision: Boolean,
-        durationMultiplier: Double,
+        highPrecisionDurationMultiplier: Double,
         spoiled: Boolean
     ): ItemStack {
         val effectiveTier = tierFor(spoiled, tier)
-        val ext = extensionEntries(batchIndex, highPrecision, durationMultiplier)
+        val multiplier = durationMultiplier(effectiveTier, score, highPrecisionDurationMultiplier)
+        val precise = highPrecision && effectiveTier == QualityTier.ARTISAN
+        val ext = extensionEntries(batchIndex, precise, highPrecisionDurationMultiplier)
         val payload = BrewPayload(
             BrewPayload.CURRENT_VERSION,
             recipe.id,
@@ -74,7 +81,7 @@ class BeverageFactory(messages: MessageConfig) {
             heat.name,
             ext
         )
-        return createDrink(payload, effectiveTier, PortionState.UNDIVIDED, recipe, null)
+        return createDrink(payload, effectiveTier, PortionState.UNDIVIDED, recipe, null, multiplier)
     }
 
     /**
@@ -88,13 +95,17 @@ class BeverageFactory(messages: MessageConfig) {
      * @param portion portion state of the drink
      * @param recipe  recipe of the brew, or null when it is not known anymore
      * @param vessel  vessel that holds the drink, or null for a plain bottle
+     * @param durationMultiplier duration of the effects when the drink carries
+     *                            no stored dose, or null to use the potency
+     *                            bonus of the payload
      */
     fun createDrink(
         payload: BrewPayload,
         tier: QualityTier?,
         portion: PortionState,
         recipe: Recipe?,
-        vessel: VesselPreset?
+        vessel: VesselPreset?,
+        durationMultiplier: Double? = null
     ): ItemStack {
         // The slots of a vessel are its capacity, so the pip count can never
         // grow beyond it.
@@ -121,7 +132,7 @@ class BeverageFactory(messages: MessageConfig) {
         meta.lore(loreOf(payload, tier, recipe, state))
         meta.setEnchantmentGlintOverride(tier == QualityTier.ARTISAN)
         applyVisualOverrides(meta, recipe, vessel)
-        applyEffectsOfDrink(meta, payload, tier, state, recipe)
+        applyEffectsOfDrink(meta, tier, state, recipe, durationMultiplier ?: (payload.potencyBonus() ?: 1.0))
         // The payload records the durations the item really carries, so a later
         // rebuild keeps them even when the recipe is gone.
         val stored = payloadWithPortion(payload, state.copy(baseDurationTicks = durationsOf(meta)))
@@ -439,35 +450,52 @@ class BeverageFactory(messages: MessageConfig) {
     /**
      * Apply the effects of a drink.
      *
-     * A sip is one full dose, so the duration of every effect is the duration
-     * of the recipe, never a share of it. The effects are always built from
-     * the recipe of the brew, so a rebuilt drink never carries an effect of
-     * the brew it replaces. When the recipe is gone, the stored duration keeps
-     * the drink usable.
+     * The recipe decides which effects the drink carries, and the stored dose
+     * decides how long they last: a drink that carries a dose keeps that dose,
+     * so a vessel never hands out a stronger sip than the brew it holds. The
+     * effects are always built from the recipe of the brew, so a rebuilt drink
+     * never carries an effect of the brew it replaces. When the recipe is gone,
+     * the stored duration keeps the drink usable.
      */
     private fun applyEffectsOfDrink(
         meta: PotionMeta,
-        payload: BrewPayload,
         tier: QualityTier?,
         portion: PortionState,
-        recipe: Recipe?
+        recipe: Recipe?,
+        durationMultiplier: Double
     ) {
         meta.clearCustomEffects()
         if (tier == null) {
             // An empty vessel carries no brew, so it carries no effect either.
             return
         }
-        if (recipe != null) {
-            applyEffects(meta, recipe, tier, payload.potencyBonus() ?: 1.0)
+        if (recipe == null) {
+            for ((type, baseTicks) in portion.baseDurationTicks) {
+                val effectType = PotionEffectSpec.resolveType(type) ?: continue
+                meta.addCustomEffect(
+                    PotionEffect(
+                        effectType,
+                        maxOf(1, SipEngine.doseTicks(baseTicks)),
+                        0,
+                        AMBIENT,
+                        PARTICLES,
+                        ICON
+                    ),
+                    true
+                )
+            }
             return
         }
-        for ((type, baseTicks) in portion.baseDurationTicks) {
-            val effectType = PotionEffectSpec.resolveType(type) ?: continue
+        val stored = portion.baseDurationTicks
+        for (plan in effectPlan(recipe, tier, durationMultiplier)) {
+            val effectType = PotionEffectSpec.resolveType(plan.type) ?: continue
+            val key = effectType.key.key.uppercase(Locale.ROOT)
+            val ticks = stored[key] ?: plan.durationTicks
             meta.addCustomEffect(
                 PotionEffect(
                     effectType,
-                    maxOf(1, SipEngine.doseTicks(baseTicks)),
-                    0,
+                    maxOf(1, ticks),
+                    plan.amplifier,
                     AMBIENT,
                     PARTICLES,
                     ICON
@@ -529,6 +557,9 @@ class BeverageFactory(messages: MessageConfig) {
         /** Ticks of nausea a burnt or ruined brew carries. */
         private const val NAUSEA_TICKS = 300
 
+        /** The shortest duration multiplier an artisan brew can carry. */
+        private const val ARTISAN_MIN_MULTIPLIER = 0.90
+
         /**
          * Visibility flags of every effect on a brewed beverage.
          *
@@ -550,6 +581,42 @@ class BeverageFactory(messages: MessageConfig) {
         @JvmStatic
         fun tierFor(spoiled: Boolean, tier: QualityTier): QualityTier =
             if (spoiled) QualityTier.BURNT else tier
+
+        /**
+         * The duration multiplier of a tier.
+         *
+         * An artisan brew scales with its score, the other tiers keep their
+         * own duration.
+         *
+         * @param score               score of the brew
+         * @param highPrecisionMultiplier duration multiplier of a perfect artisan brew
+         */
+        @JvmStatic
+        fun durationMultiplier(
+            tier: QualityTier,
+            score: Int,
+            highPrecisionMultiplier: Double
+        ): Double = if (tier == QualityTier.ARTISAN) {
+            artisanMultiplier(score, highPrecisionMultiplier)
+        } else {
+            1.0
+        }
+
+        /**
+         * The duration multiplier of an artisan brew.
+         *
+         * The scale runs from 0.90 at a score of 70 to the high precision
+         * multiplier at a score of 100, without a gap in between: every artisan
+         * brew lasts longer than the recipe asks for, and only a perfect one
+         * reaches the high precision multiplier.
+         */
+        @JvmStatic
+        fun artisanMultiplier(score: Int, highPrecisionMultiplier: Double): Double {
+            val top = highPrecisionMultiplier.coerceAtLeast(ARTISAN_MIN_MULTIPLIER)
+            val ratio = ((score - 70.0) / 30.0).coerceIn(0.0, 1.0)
+            return (ARTISAN_MIN_MULTIPLIER + (top - ARTISAN_MIN_MULTIPLIER) * ratio)
+                .coerceIn(ARTISAN_MIN_MULTIPLIER, top)
+        }
 
         /**
          * One effect that a tier applies, with its duration already scaled to ticks.
@@ -637,29 +704,6 @@ class BeverageFactory(messages: MessageConfig) {
         fun baseDurationValue(base: Map<String, Int>): Any {
             val distinct = base.values.distinct()
             return if (distinct.size == 1) distinct.first() else base
-        }
-
-        @JvmStatic
-        fun applyEffects(
-            meta: PotionMeta,
-            recipe: Recipe?,
-            tier: QualityTier,
-            durationMultiplier: Double
-        ) {
-            for (plan in effectPlan(recipe, tier, durationMultiplier)) {
-                val type = PotionEffectSpec.resolveType(plan.type) ?: continue
-                meta.addCustomEffect(
-                    PotionEffect(
-                        type,
-                        maxOf(1, plan.durationTicks),
-                        plan.amplifier,
-                        AMBIENT,
-                        PARTICLES,
-                        ICON
-                    ),
-                    true
-                )
-            }
         }
     }
 }

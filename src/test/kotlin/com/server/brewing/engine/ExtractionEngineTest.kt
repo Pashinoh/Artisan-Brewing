@@ -59,14 +59,26 @@ class ExtractionEngineTest {
 
     @Test
     fun scoreIsExactlyOneHundredAtIdealTime() {
-        assertEquals(100, ExtractionEngine.score(60.0, 60))
+        assertEquals(100, ExtractionEngine.score(QualityTier.ARTISAN, 60.0, 60, 15.0, 0.5))
     }
 
     @Test
-    fun scoreDropsWithDistanceFromIdealTime() {
-        assertEquals(95, ExtractionEngine.score(63.0, 60))
-        assertEquals(50, ExtractionEngine.score(30.0, 60))
-        assertEquals(0, ExtractionEngine.score(120.0, 60))
+    fun aWeakBrewScoresFromFortyToSixtyNine() {
+        assertEquals(40, ExtractionEngine.score(QualityTier.WEAK, 30.0, 60, 15.0, 0.5))
+        assertEquals(55, ExtractionEngine.score(QualityTier.WEAK, 45.0, 60, 15.0, 0.5))
+        assertEquals(69, ExtractionEngine.score(QualityTier.WEAK, 59.9, 60, 15.0, 0.5))
+    }
+
+    @Test
+    fun anArtisanBrewScoresFromOneHundredToSeventy() {
+        assertEquals(85, ExtractionEngine.score(QualityTier.ARTISAN, 67.5, 60, 15.0, 0.5))
+        assertEquals(70, ExtractionEngine.score(QualityTier.ARTISAN, 75.0, 60, 15.0, 0.5))
+    }
+
+    @Test
+    fun aBurntOrRawBrewHasNoScore() {
+        assertEquals(0, ExtractionEngine.score(QualityTier.BURNT, 75.1, 60, 15.0, 0.5))
+        assertEquals(0, ExtractionEngine.score(QualityTier.RAW, 10.0, 60, 15.0, 0.5))
     }
 
     @Test
