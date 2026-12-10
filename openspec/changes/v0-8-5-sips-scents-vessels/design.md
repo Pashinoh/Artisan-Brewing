@@ -52,9 +52,9 @@ The alternative — a schema version `2` with explicit fields — was rejected b
 dose(effect) = base_duration_ticks[effect]
 ```
 
-A sip is one full dose, so the duration of a sip is the undivided duration of the bottle it came from. Neither a pour nor a decant ever cuts the power of a brew, and no integer division ever happens on the effect time.
+A sip is one full dose, so the duration of a sip is the undivided duration of the drink it came from. A pour into an empty vessel and a decant never cut the power of a brew, and no integer division ever happens on the effect time.
 
-`base_duration_ticks` never changes while the liquid is divided, and `sips_total` changes only when the division changes. That is what keeps repeated decanting free of any drift: the duration of every sip is read from the original total, never from an already-divided number.
+`base_duration_ticks` never changes while the liquid is divided, and `sips_total` changes only when the division changes. That is what keeps repeated decanting free of any drift: the duration of every sip is read from the original total, never from an already-divided number. Only a pour of another bottle into a vessel that already holds a brew replaces the number, with the blended duration of the mix.
 
 The alternative — storing the per-sip duration and re-dividing it — was rejected because every pour and every decant would then shave off the remainder again, and a drink that passed through a carafe twice would end up weaker than the same drink poured once.
 
@@ -64,7 +64,7 @@ The life of the numbers through the flows:
 | --- | --- | --- | --- |
 | harvested bottle | not written | not written | not written |
 | poured into an empty vessel | duration of the bottle | capacity of the preset | sips per bottle |
-| poured into a partly filled vessel | unchanged | capacity of the preset | old left + sips per bottle |
+| poured into a partly filled vessel | the blended duration | capacity of the preset | old left + sips per bottle |
 | a sip is drunk | unchanged | unchanged | one less |
 | sips are decanted | unchanged | unchanged | the decanted count less |
 | the decanted bottle | the duration of the vessel | one | one |
@@ -85,6 +85,8 @@ The division is an integer division, so the average is **cut down and never roun
 
 The quality follows the same rule: the same quality keeps its tier, a different quality dilutes the vessel to the weak tier, and two artisan brews keep the artisan tier while their potency bonus follows the blended score.
 
+The duration of every effect follows the same average as the score, so a vessel that receives a weaker bottle ends up with a weaker dose, and the dose of the bottle it received is never the dose of the vessel alone.
+
 The alternative — rounding the average to the nearest whole number — was rejected because it can lift a vessel above every score it was poured from, and the star of a high precision brew would then depend on the order of the pours.
 
 ### Decision 4: `SipEngine` is a pure object without a server dependency
@@ -96,6 +98,8 @@ doseTicks(baseTicks: Int): Int
 pour(vesselSipsLeft: Int, addedSips: Int, capacity: Int): PourResult
 decant(vesselSipsLeft: Int, sipsPerBottle: Int): DecantResult
 blendScore(oldScore: Int, oldSips: Int, addedScore: Int, addedSips: Int): Int
+blendDuration(oldTicks: Int, oldSips: Int, addedTicks: Int, addedSips: Int): Int
+blendDuration(oldTicks: Map<String, Int>, oldSips: Int, addedTicks: Map<String, Int>, addedSips: Int): Map<String, Int>
 blendQuality(oldTier: QualityTier, addedTier: QualityTier): QualityTier
 ```
 
@@ -202,6 +206,25 @@ The prerequisite is registered as `RecipeChoice.ExactChoice` of the empty vessel
 
 A material-only ingredient list was rejected because it cannot express an upgrade, and a separate `upgrades:` field was rejected because it would split the crafting rule of a preset across two places.
 
+### Decision 15: The score bands and the artisan scale are one curve
+
+The score of a harvest follows its tier band instead of the distance to the ideal time: a burnt or ruined brew has no score, a weak brew climbs from 40 at the steep threshold to 69 at the ideal time, and an artisan brew falls from 100 at the ideal time to 70 at the end of the ripening window.
+
+```
+weakScore = 40 + 29 * (effective - minSteep) / (ideal - minSteep)
+artisanScore = 100 - 30 * (effective - ideal) / effectiveWindow
+```
+
+The duration of an artisan brew follows the same score, without a gap: the multiplier runs from 0.90 at a score of 70 to `high-precision-duration-multiplier` at a score of 100, and the scaled duration of every effect is recorded as `base_duration_ticks`.
+
+```
+artisanMultiplier = 0.90 + (highPrecisionMultiplier - 0.90) * (score - 70) / 30
+```
+
+The high precision mark is only a mark: it names the brews that reach the threshold, it never changes a duration, and the duration it used to add is now the top of the scale. The alternative — keeping the duration at the length of the recipe until the threshold and jumping to the multiplier above it — was rejected because it made two brews with the scores 94 and 95 differ by a quarter of their effect time.
+
+The stored dose of a drink decides how long its effects last, so the duration of a vessel is the blended duration and never the duration of the recipe alone. A drink that carries no stored dose is built from its recipe and its tier, which is the path of a bottle that was just harvested.
+
 ## Risks / Trade-offs
 
 - **The extension object holds numbers that arrive as doubles.** The payload is parsed into a map of untyped values, so `sips_left` arrives as `2.0`. Every read has to go through a numeric conversion, and a value that is not a number has to be treated as absent rather than crash the item. The reading helpers are therefore the single place where the portion state is interpreted.
@@ -216,6 +239,7 @@ A material-only ingredient list was rejected because it cannot express an upgrad
 - **The prerequisite is registered as a snapshot of the empty vessel.** The item the recipe asks for is built when the recipe is registered, so a change to the look of a vessel is only picked up by the next configuration reload.
 - **The blended score is cut down, so a vessel drifts downward as it is filled.** A vessel that receives bottles of a slightly better score never rises above the score it already had. That is the price of never promoting a brew by a rounding, and it is the reason the rule is stated as a floor rather than as an average.
 - **A different quality dilutes a vessel to the weak tier.** When a brew of a different quality is poured into a vessel, the vessel becomes `QualityTier.WEAK` and loses its potency bonus. Two artisan brews keep the artisan tier, and their potency bonus follows the blended score.
+- **A vessel that is diluted keeps the effects of its recipe, but the dose of its mix.** A vessel that falls to the weak tier carries the first effect of its recipe like any weak brew, and its duration is the blended duration of the doses it holds. The blend is stored per effect type, so an effect that only one of the bottles carries is diluted by the sips of the other one.
 - **A rapid click is silent on the second click.** A player who clicks twice in half a second sees the answer once, which keeps the screen calm and the cue quiet, and the frame still stays locked.
 - **The CI pipeline runs on Linux and on Windows, the three Paper versions run in parallel, and the workflow only reads the repository, so a release is published by hand from the verified artifact.**
 

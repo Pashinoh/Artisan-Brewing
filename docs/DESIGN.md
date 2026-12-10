@@ -63,12 +63,22 @@ Both multipliers are configurable in `config.yml`.
 
 - `RAW` — `effective < min-steep-ratio × ideal` (default `0.5`): never produced, the harvest is refused.
 - `WEAK` — threshold ≤ `effective` < `ideal`: first recipe effect only, 50% duration, colour blended 50% to white.
-- `ARTISAN` — `ideal` ≤ `effective` ≤ `ideal + effectiveWindow`: every recipe effect, full duration, full colour, glint.
+- `ARTISAN` — `ideal` ≤ `effective` ≤ `ideal + effectiveWindow`: every recipe effect, full colour, glint.
 - `BURNT` — past the window, or `RUINED`: colour `#4A3B2C`, `NAUSEA` for 300 ticks (15 s).
 
-$$\text{score} = \operatorname{round}\bigl(100 \times (1 - \min(1, |\text{effective} - \text{ideal}| / \text{ideal}))\bigr)$$
+The score follows the tier band, not the distance to the ideal time:
 
-Score is 100 only at the ideal instant and falls symmetrically away from it. An `ARTISAN` result with a score of at least `high-precision-threshold` (default 95) extends every effect by `high-precision-duration-multiplier` (default 1.25), marks the item with `★`, and records `potency_bonus` on the payload.
+$$\text{weak} = \operatorname{round}\bigl(40 + 29 \times \tfrac{\text{effective} - \text{minSteep}}{\text{ideal} - \text{minSteep}}\bigr) \qquad \text{artisan} = \operatorname{round}\bigl(100 - 30 \times \tfrac{\text{effective} - \text{ideal}}{\text{effectiveWindow}}\bigr)$$
+
+A burnt or ruined brew has no score at all (0), a weak brew runs from 40 at the steep threshold up to 69 at the ideal time, and an artisan brew runs from 100 at the ideal time down to 70 at the end of the window.
+
+The duration of an artisan brew follows the same score, and the scale has no gap in it:
+
+$$\text{artisanMultiplier} = 0.90 + (\text{highPrecisionMultiplier} - 0.90) \times \tfrac{\text{score} - 70}{30}$$
+
+A brew that just entered the artisan band lasts 0.90 times the length of the recipe, a perfect brew lasts `high-precision-duration-multiplier` times (default 1.25), and every brew in between lies on the line between them. The scaled duration of every effect is recorded as `base_duration_ticks`, so a sip carries exactly the dose of the brew it came from.
+
+`high-precision-threshold` (default 95) is only a mark: an `ARTISAN` result at or above it carries the `★` in its name and lore and records `potency_bonus` on the payload, but the mark itself never changes a duration.
 
 ### 2.4 Feedback
 
@@ -97,9 +107,9 @@ The lore of a finished bottle tells the story in five lines: the recipe flavour 
 
 Potion effects are built with the explicit visibility flags `ambient = false`, `particles = true`, `icon = true`, so the inventory shows the dark-gray potion border instead of the beacon style one, the status icon appears in the top right of the screen, and the swirl particles blend with the effects of any other active potion. The flags are set explicitly because the three argument constructor of Paper 26.1 assumes an ambient effect.
 
-A drink item carries the full undivided dose of every effect stored in the potion metadata: a sip is one full dose, so neither a pour nor a decant ever cuts the power of a brew. The lore of every brewed drink shows one pip per slot (`◉` for remaining, `○` for consumed); the slots of a vessel are the capacity of its preset, so the pip count never grows past it. When a player drinks one sip, the consumed item is replaced by the same drink carrying one sip less and an updated pip lore. The last sip of a custom vessel leaves the empty custom vessel; a standard drink of one sip leaves a plain glass bottle.
+A drink item carries the full dose of every effect stored in the potion metadata: a sip is one full dose, so a pour into an empty vessel and a decant never cut the power of a brew. The lore of every brewed drink shows one pip per slot (`◉` for remaining, `○` for consumed); the slots of a vessel are the capacity of its preset, so the pip count never grows past it. When a player drinks one sip, the consumed item is replaced by the same drink carrying one sip less and an updated pip lore. The last sip of a custom vessel leaves the empty custom vessel; a standard drink of one sip leaves a plain glass bottle.
 
-Every drink is built from scratch: a new item, a new `PotionMeta`, and the effects of the recipe of the brew it holds. A rebuild never reuses the metadata of the item it replaces, so a vessel that is emptied and filled with another brew carries only the effects of the new brew.
+Every drink is built from scratch: a new item, a new `PotionMeta`, and the effects of the recipe of the brew it holds, at the dose the drink carries. A rebuild never reuses the metadata of the item it replaces, so a vessel that is emptied and filled with another brew carries only the effects of the new brew.
 
 A water vessel is a `Material.POTION` of the vanilla water type, with no custom effect, named after the vessel and the clean water it holds, showing one pip per slot (one filled pip per sip of water, one empty pip per free slot), and maximum stack size one. Drinking it extinguishes a burning player, grants no effect at all, loses one pip, and leaves the empty vessel when the last pip is drunk. Decanting it into a plain glass bottle yields a vanilla water bottle and the vessel keeps one pip less.
 
@@ -111,7 +121,7 @@ An empty `BUCKET` on an active session cancels **and clears** the batch in one c
 
 Vessel transfer is handled by `VesselTransferListener` at the lowest priority, ignoring cancelled events and cancelling what it answers. The rule is symmetric: the hand that holds the vessel is the vessel hand and the other hand is the bottle hand, whichever hand that is, so a bottle in the main hand is poured into the vessel in the off hand and a vessel in the off hand is decanted into the bottle in the main hand.
 
-**Pouring** a brewed bottle into the vessel of the other hand adds the sips the vessel takes from one bottle and replaces the bottle with an empty glass bottle. A pour is refused when the vessel cannot take the whole contribution, when the recipe of the bottle differs from the brew in the vessel, when the bottle was already partly drunk, or when the vessel holds clean water. A different quality is blended into the vessel and lowers it to the weak tier. When the recipe matches, a vessel that receives another bottle of the same brew gets the weighted average of the two scores, weighted by their sips and **cut down to the next lower whole number** — a vessel of score 98 that receives a bottle of score 99 stays at 98 — and the potency bonus follows that blended score, so a rounding can never promote a brew to the high precision mark by accident.
+**Pouring** a brewed bottle into the vessel of the other hand adds the sips the vessel takes from one bottle and replaces the bottle with an empty glass bottle. A pour is refused when the vessel cannot take the whole contribution, when the recipe of the bottle differs from the brew in the vessel, when the bottle was already partly drunk, or when the vessel holds clean water. A different quality is blended into the vessel and lowers it to the weak tier. When the recipe matches, a vessel that receives another bottle of the same brew gets the weighted average of the two scores, weighted by their sips and **cut down to the next lower whole number** — a vessel of score 98 that receives a bottle of score 99 stays at 98 — and the potency bonus follows that blended score, so a rounding can never promote a brew to the high precision mark by accident. The duration of every effect is blended with the same weighted average, per effect type: a vessel that receives a weaker bottle ends up with a weaker dose, and the dose of the bottle it received is never the dose of the vessel alone. A vessel that was diluted to the weak tier carries no `★` and no precision bonus.
 
 **Decanting** moves up to the sips the vessel takes from one bottle into an empty glass bottle in the other hand and keeps the rest in the vessel; a stack of glass bottles loses exactly one bottle to the decant. Only a plain `GLASS_BOTTLE` takes a decant — a vessel is a container, never the bottle of another vessel.
 
@@ -164,9 +174,9 @@ The `ext` object extends with `vessel_id` (string), `sips_left` (int), `sips_tot
 
 ### 3.2 Dose rules
 
-A sip is one full dose. The duration of an effect is the undivided duration of the bottle it came from, stored in `base_duration_ticks`, and neither a pour nor a decant ever divides it, so no integer-division drift can accumulate through a vessel. The undivided duration never changes while the liquid is divided, so repeated pours and decants lose no remainder.
+A sip is one full dose. The duration of an effect is the undivided duration of the bottle it came from, stored in `base_duration_ticks`, and neither a pour nor a decant ever divides it, so no integer-division drift can accumulate through a vessel. The undivided duration never changes while the liquid is divided, so repeated pours and decants lose no remainder. The stored dose also decides how long the effects of a drink last, so a vessel hands out the dose of its mix and never a stronger one.
 
-`SipEngine.doseTicks` returns the duration of a dose; `SipEngine.pour` and `SipEngine.decant` handle the arithmetic of transferring between vessel and bottle; `SipEngine.blendScore` returns the weighted average of two scores, weighted by their sips and cut down to the next lower whole number; `SipEngine.blendQuality` returns the blended quality tier (same quality keeps tier, different quality dilutes to WEAK, two ARTISAN keep ARTISAN).
+`SipEngine.doseTicks` returns the duration of a dose; `SipEngine.pour` and `SipEngine.decant` handle the arithmetic of transferring between vessel and bottle; `SipEngine.blendScore` returns the weighted average of two scores, weighted by their sips and cut down to the next lower whole number; `SipEngine.blendDuration` returns the same average for the duration of one effect or of every effect of a drink; `SipEngine.blendQuality` returns the blended quality tier (same quality keeps tier, different quality dilutes to WEAK, two ARTISAN keep ARTISAN).
 
 The number of pip slots of a drink is the capacity of the vessel that holds it, never the number of sips it happens to hold, and `sips_total` never exceeds that capacity. A payload without sip entries reads as one sip out of one, so a bottle of an earlier release stays a single dose.
 
@@ -259,7 +269,7 @@ The subcommands, recipe ids, tiers, and online players are offered by tab comple
 
 | Layer | Command |
 | :--- | :--- |
-| Pure unit tests (JUnit 5) — 244 tests | `.\gradlew.bat test --no-daemon` |
+| Pure unit tests (JUnit 5) — 254 tests | `.\gradlew.bat test --no-daemon` |
 | Build gate — warnings as errors, unused imports, jar packaging | `.\gradlew.bat build --no-daemon` |
 | Jar audit — no shaded libraries, no `net/minecraft` references | `powershell -ExecutionPolicy Bypass -File scripts\audit-jar.ps1` |
 | Cross-version load test on Paper 26.1.2 / 26.2 / 26.3 | `powershell -ExecutionPolicy Bypass -File scripts\smoke-test.ps1` |

@@ -171,6 +171,17 @@ The system SHALL blend the score of a vessel that receives another bottle of the
 - **WHEN** the blended score of a vessel falls below the high precision threshold
 - **THEN** the vessel carries no potency bonus
 
+### Requirement: The duration of a vessel is the weighted average of its bottles
+The system SHALL blend the duration of every effect of a vessel that receives another bottle of the same recipe as the weighted average of the duration in the vessel and the duration of the bottle, weighted by their sips and cut down to the next lower whole number.
+
+#### Scenario: The blended duration is cut down
+- **WHEN** a vessel whose effect lasts 1500 ticks receives a bottle whose effect lasts 1080 ticks
+- **THEN** the effect of the vessel lasts 1290 ticks
+
+#### Scenario: A diluted vessel keeps the blended duration
+- **WHEN** a player pours a weak bottle into a vessel that holds an artisan brew of the same recipe
+- **THEN** the duration of the vessel is the blended duration and never the duration of the artisan brew alone
+
 ### Requirement: A different quality dilutes the vessel
 The system SHALL keep the quality of a vessel when the bottle poured into it has the same quality, SHALL lower the vessel to the weak tier when the two qualities differ, and SHALL keep the artisan tier of two artisan brews while their potency bonus follows the blended score.
 

@@ -127,3 +127,12 @@
 - [x] 15.5 Ship the pipeline — verify: `.github\workflows\ci.yml` runs the build, the jar audit, and the spec validation on Linux, the build on Windows, and the parallel smoke test on Paper 26.1.2, 26.2, and 26.3, and it never publishes a release
 - [x] 15.6 Run the scripts on Linux and on Windows — verify: `.gitattributes` keeps `gradlew` and `*.sh` on LF and `*.bat` on CRLF, `gradlew` is executable in git, and the scripts build every path with `Join-Path`
 - [x] 15.7 Run the pipeline once per pull request — verify: `on.push` is limited to `main`, so a push to a branch runs only the pull request pipeline
+
+## 16. The calibration of the score and the duration
+
+- [x] 16.1 Score a harvest by its tier band: 0 for a burnt or ruined brew, 40 to 69 for a weak brew, 70 to 100 for an artisan brew — verify: `ExtractionEngineTest` asserts the bottom and the top of the weak band, the bottom and the top of the artisan band, and that a burnt or raw brew has no score
+- [x] 16.2 Scale the duration of an artisan brew with its score, from 0.90 to `high-precision-duration-multiplier`, without a gap, and record the scaled duration as `base_duration_ticks` — verify: `BeverageFactoryTest` asserts the multiplier of a score of 70, 85, and 100 and the duration of the effect of such a brew
+- [x] 16.3 Keep the high precision mark a mark: the `★` and the `potency_bonus` stay tied to the threshold and never change a duration — verify: the listener test asserts that a brew below the threshold carries no bonus and that a brew above it does
+- [x] 16.4 Blend the duration of a vessel with the same weighted average that blends its score, per effect type — verify: `SipEngineTest` asserts the blend of one duration and of a map of durations, and the listener test asserts the duration of a vessel and of a vessel that was diluted
+- [x] 16.5 Let the stored dose decide how long the effects of a drink last, so a vessel never hands out a stronger sip than the brew it holds — verify: `BeverageFactoryTest` asserts that a divided drink keeps the dose it carries
+- [x] 16.6 Sync the specs, `docs/DESIGN.md`, `docs/ROADMAP.md`, and `CHANGELOG.md` with the calibration — verify: the documents name the bands, the scale, and the blend, and carry no stale statement about the old score curve or the old duration rule

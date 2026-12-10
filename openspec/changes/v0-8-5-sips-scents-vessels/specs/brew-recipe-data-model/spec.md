@@ -23,7 +23,7 @@ The system SHALL store payload data on beverage items as a single versioned valu
 
 #### Scenario: The potency bonus is stored in the extension object
 - **WHEN** an `ARTISAN` bottle is created with a score at or above the high precision threshold
-- **THEN** the extension object on the payload records `potency_bonus` with the applied duration multiplier
+- **THEN** the extension object on the payload records `potency_bonus` with the high precision duration multiplier
 
 #### Scenario: The schema version stays at one
 - **WHEN** a payload is written for a brewed drink

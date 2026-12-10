@@ -43,6 +43,7 @@ thermal-extraction station.
 A bottle becomes a portion, a portion can be smelled, and the vessel decides the portion.
 
 - **Multi-Sip.** `sips_left` and `sips_total` in the payload `ext`. A sip is one full dose, so the effect time of a drink is never divided and never cut down. The lore shows pips (`◉` for remaining, `○` for consumed), never seconds, and the number of pips of a vessel is the capacity of its preset.
+- **The calibration of the score and the duration.** The score follows its tier band: a burnt or ruined brew has no score, a weak brew scores 40 to 69, and an artisan brew 70 to 100. The duration of an artisan brew follows its score, from 0.90 to 1.25 times the length of the recipe, without a gap, and the high precision mark is only a mark.
 - **Aroma Inspection.** Right-clicking an `ITEM_FRAME` or `GLOW_ITEM_FRAME` that holds a brewed drink
   shows six motes of daylight and three wisps in the tint of the recipe and shows a hint on the Action
   Bar. The inspection is visual only and makes no sound. The frame never rotates unless the player sneaks. A rapid
@@ -56,9 +57,10 @@ A bottle becomes a portion, a portion can be smelled, and the vessel decides the
   recipe under `artisanbrewing:vessel_<id>`, and an ingredient may be `vessel:<id>`, so the traveler's
   flask is crafted from the empty carafe. Pouring and decanting are two-handed and work with either
   hand holding the vessel. A different recipe is refused, a different quality dilutes to the weak tier,
-  the score is the weighted average cut down, a partly drunk bottle is refused, a refused transfer
-  cancels the click, and one click moves liquid once. A vessel stores clean water instead of refusing
-  water entirely: it takes a pip from a source or an idle cauldron and gives it back to a cauldron.
+  the score and the duration of every effect are the weighted average cut down, a partly drunk bottle
+  is refused, a refused transfer cancels the click, and one click moves liquid once. A vessel stores
+  clean water instead of refusing water entirely: it takes a pip from a source or an idle cauldron and
+  gives it back to a cauldron.
   Water and brew never share a vessel. An empty vessel grants no effect and cannot be drunk.
   The brewing station refuses a vessel with a hint to bottle the brew first.
 - **CI pipeline.** GitHub Actions runs the build, the jar audit, the spec validation, and the smoke

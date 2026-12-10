@@ -7,11 +7,15 @@ Establishing how a brewed drink is portioned: how the effect time of a drink is 
 ## ADDED Requirements
 
 ### Requirement: A sip carries the full undivided dose of its bottle
-The system SHALL store the undivided duration of the effects of a drink as `base_duration_ticks` in the payload, and each sip of that drink SHALL carry the full undivided dose. Neither a pour nor a decant ever cuts the power of a brew. A sip is one full dose, and its duration is the undivided duration stored in its payload.
+The system SHALL store the duration of the effects of a drink as `base_duration_ticks` in the payload, and each sip of that drink SHALL carry the full dose of that drink. A pour into an empty vessel and a decant never cut the power of a brew. A sip is one full dose, and its duration is the duration stored in its payload.
 
 #### Scenario: A sip keeps the whole duration from a pour
-- **WHEN** a brewed bottle is poured into a vessel
+- **WHEN** a brewed bottle is poured into an empty vessel
 - **THEN** the added sips carry the full undivided duration of the bottle
+
+#### Scenario: A pour into a filled vessel blends the dose
+- **WHEN** a brewed bottle is poured into a vessel that already holds a brew of the same recipe
+- **THEN** the dose of the vessel is the weighted average of the two doses, cut down
 
 #### Scenario: A sip keeps the whole duration from a decant
 - **WHEN** sips are decanted from a vessel into a glass bottle
@@ -22,7 +26,7 @@ The system SHALL store the undivided duration of the effects of a drink as `base
 - **THEN** that sip carries the full undivided dose stored in `base_duration_ticks`
 
 ### Requirement: The undivided duration is stored in the payload
-The system SHALL store the undivided duration of every effect as `base_duration_ticks` in the extension object of the payload. The value SHALL be a single number when all effects have the same duration, or a map from effect type to duration when they differ. The system SHALL NOT modify this value while the drink is divided.
+The system SHALL store the undivided duration of every effect as `base_duration_ticks` in the extension object of the payload. The value SHALL be a single number when all effects have the same duration, or a map from effect type to duration when they differ. The system SHALL NOT modify this value while the drink is divided, and SHALL replace it with the blended duration when another bottle is poured into the drink.
 
 #### Scenario: The base duration is written when a sip is created
 - **WHEN** a drink is portioned into sips

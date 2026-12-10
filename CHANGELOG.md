@@ -48,6 +48,8 @@ decision per click.
 - The score of a vessel that receives another bottle is the weighted average of the two scores, cut
   down to the next lower whole number, so a rounding can never promote a brew to the high precision
   mark by accident. The potency bonus follows the blended score.
+- The dose of a drink decides how long its effects last, so a vessel never hands out a stronger sip
+  than the brew it holds.
 - Two empty containers do nothing and say nothing.
 
 ### Changed
@@ -63,6 +65,13 @@ decision per click.
 - The brewing station refuses a vessel with an Action Bar hint that tells the player to bottle the
   brew first.
 - A different quality dilutes a vessel to the weak tier when the recipe matches.
+- The score of a harvest follows its tier band: a burnt or ruined brew has no score, a weak brew
+  scores 40 to 69, and an artisan brew 70 to 100.
+- The duration of an artisan brew follows its score, from 0.90 to 1.25 times the length of the recipe,
+  without a gap. The high precision mark is only a mark now: it still names the brews that reach the
+  threshold, but it never changes a duration.
+- The duration of every effect of a vessel is the weighted average of the durations of the bottles it
+  received, cut down, so a vessel that receives a weaker bottle ends up with a weaker dose.
 - The `is_water` flag in the payload `ext` indicates when a vessel holds clean water.
 - The project version is `0.8.5`; the artifact is `artisan-brewing-0.8.5.jar`.
 - The build, the jar audit, the spec validation, and the smoke test on Paper 26.1.2, 26.2, and 26.3

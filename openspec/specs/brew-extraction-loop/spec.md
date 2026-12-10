@@ -85,7 +85,7 @@ The system SHALL calculate effective extraction time by multiplying the elapsed 
 - **THEN** the effective ripening window is 0.75 times the recipe window
 
 ### Requirement: Brew quality tiers and score
-The system SHALL assess harvest results as `RAW` below the minimum steep threshold, `WEAK` from that threshold up to but not including the ideal time, `ARTISAN` inside the ripening window, and `BURNT` past the ripening window or when the session is `RUINED`. The threshold SHALL be `min-steep-ratio` multiplied by the recipe ideal time. The system SHALL record a score 0–100, 100 at ideal time and lower as the distance from ideal time grows.
+The system SHALL assess harvest results as `RAW` below the minimum steep threshold, `WEAK` from that threshold up to but not including the ideal time, `ARTISAN` inside the ripening window, and `BURNT` past the ripening window or when the session is `RUINED`. The threshold SHALL be `min-steep-ratio` multiplied by the recipe ideal time. The system SHALL record a score of 0 for a burnt or ruined brew, 40 to 69 for a weak brew, and 70 to 100 for an artisan brew.
 
 #### Scenario: Harvested below the minimum steep threshold
 - **WHEN** the effective extraction time is below `min-steep-ratio` multiplied by the ideal time
@@ -110,6 +110,25 @@ The system SHALL assess harvest results as `RAW` below the minimum steep thresho
 #### Scenario: A ruined session yields BURNT
 - **WHEN** a player harvests the session in state `RUINED`
 - **THEN** the system produces a `BURNT` tier item and score recorded on payload
+
+### Requirement: The score follows the tier band
+The system SHALL score a weak brew as `40 + 29 * (effective - minSteep) / (ideal - minSteep)` and an artisan brew as `100 - 30 * (effective - ideal) / effectiveWindow`, each rounded to a whole number. The system SHALL score a brew that is not steep enough to harvest as 0.
+
+#### Scenario: The bottom of the weak band
+- **WHEN** a weak brew is harvested at the minimum steep threshold
+- **THEN** its score is 40
+
+#### Scenario: The top of the weak band
+- **WHEN** a weak brew is harvested just before the ideal time
+- **THEN** its score is 69
+
+#### Scenario: The bottom of the artisan band
+- **WHEN** an artisan brew is harvested at the end of the ripening window
+- **THEN** its score is 70
+
+#### Scenario: A perfect brew
+- **WHEN** an artisan brew is harvested at the ideal time
+- **THEN** its score is 100
 
 ### Requirement: The item lore tells the story of the brew
 The lore of a harvested bottle SHALL show the recipe flavor text in italic gray, then a blank line, then one merged line with the tier name, the score out of 100, and the precision bonus, then the heat source in title case, then the brewer name. The statistic lines SHALL carry no italic decoration. The lore SHALL NOT show a second count, and the score SHALL be resolved as a number instead of a raw tag.
@@ -469,7 +488,7 @@ The system SHALL refuse to harvest a `BREWING` session whose effective extractio
 - **THEN** the session stays in state `BREWING`, the extraction clock keeps running, and the cauldron water level does not change
 
 ### Requirement: Effect synergy
-The system SHALL apply only the first effect in the recipe's `effects` list for a `WEAK` tier, at 50% of the listed duration. The system SHALL apply every effect in that list for an `ARTISAN` tier, at 100% of the listed duration. A `BURNT` tier SHALL carry the nausea effect only, for 15 seconds.
+The system SHALL apply only the first effect in the recipe's `effects` list for a `WEAK` tier, at 50% of the listed duration. The system SHALL apply every effect in that list for an `ARTISAN` tier, at the duration multiplier of its score. A `BURNT` tier SHALL carry the nausea effect only, for 15 seconds.
 
 #### Scenario: A weak brew carries only the first effect
 - **WHEN** a `WEAK` beverage is created from a recipe that declares more than one effect
@@ -477,7 +496,7 @@ The system SHALL apply only the first effect in the recipe's `effects` list for 
 
 #### Scenario: An artisan brew carries every effect
 - **WHEN** an `ARTISAN` beverage is created from a recipe that declares more than one effect
-- **THEN** the item carries every declared effect at its full duration
+- **THEN** the item carries every declared effect at the duration of its score
 
 #### Scenario: A burnt brew carries only nausea
 - **WHEN** a `BURNT` beverage is created
@@ -494,12 +513,23 @@ Every potion effect on a brewed beverage SHALL be created with the visibility fl
 - **WHEN** a player drinks a burnt or ruined beverage
 - **THEN** the nausea effect shows its icon and its particles for 15 seconds
 
-### Requirement: High precision brews
-An `ARTISAN` result whose score reaches `high-precision-threshold` SHALL extend every effect duration by `high-precision-duration-multiplier`, SHALL mark the item name and lore with `★`, and SHALL record `potency_bonus` in the extension object of the payload. The default `high-precision-threshold` SHALL be `95` and the default `high-precision-duration-multiplier` SHALL be `1.25`.
+### Requirement: The duration of an artisan brew follows its score
+The system SHALL multiply the duration of every effect of an `ARTISAN` brew by `0.90 + (high-precision-duration-multiplier - 0.90) * (score - 70) / 30`, and SHALL record the scaled duration of every effect as `base_duration_ticks`.
 
-#### Scenario: A high-precision brew extends the duration
-- **WHEN** an `ARTISAN` beverage is created with a score at or above `high-precision-threshold`
-- **THEN** every effect duration is multiplied by `high-precision-duration-multiplier`
+#### Scenario: The bottom of the artisan band
+- **WHEN** an `ARTISAN` brew is created with a score of 70
+- **THEN** every effect lasts 0.90 times the duration of the recipe
+
+#### Scenario: A perfect brew lasts the longest
+- **WHEN** an `ARTISAN` brew is created with a score of 100
+- **THEN** every effect lasts `high-precision-duration-multiplier` times the duration of the recipe
+
+#### Scenario: The scale has no gap
+- **WHEN** an `ARTISAN` brew is created with a score between 70 and 100
+- **THEN** its multiplier lies between 0.90 and `high-precision-duration-multiplier`
+
+### Requirement: High precision brews
+An `ARTISAN` result whose score reaches `high-precision-threshold` SHALL mark the item name and lore with `★` and SHALL record `potency_bonus` in the extension object of the payload. The default `high-precision-threshold` SHALL be `95` and the default `high-precision-duration-multiplier` SHALL be `1.25`.
 
 #### Scenario: A high-precision brew is marked
 - **WHEN** an `ARTISAN` beverage is created with a score at or above `high-precision-threshold`

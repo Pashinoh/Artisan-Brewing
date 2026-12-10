@@ -84,7 +84,7 @@ The system SHALL read every setting of `config.yml` with its built-in default, s
 - **THEN** the system uses the packaged message for that key and reports the number of filled keys to the console
 
 ### Requirement: Versioned payload on the beverage item
-The system SHALL store payload data on beverage items as a single versioned value containing the schema version, recipe ID, quality tier, score, brewer UUID and name, brew time, heat source, and extension object. The extension object SHALL record the bottle's 1-based batch index as `batch_index` and a high-precision brew's duration multiplier as `potency_bonus`, and SHALL be an empty object when neither applies. Payload reading SHALL reject payloads whose version number is unknown.
+The system SHALL store payload data on beverage items as a single versioned value containing the schema version, recipe ID, quality tier, score, brewer UUID and name, brew time, heat source, and extension object. The extension object SHALL record the bottle's 1-based batch index as `batch_index` and the high precision duration multiplier as `potency_bonus`, and SHALL be an empty object when neither applies. Payload reading SHALL reject payloads whose version number is unknown.
 
 #### Scenario: The payload is written on harvest
 - **WHEN** a player harvests a successful brewing session
@@ -104,7 +104,7 @@ The system SHALL store payload data on beverage items as a single versioned valu
 
 #### Scenario: The potency bonus is stored in the extension object
 - **WHEN** an `ARTISAN` bottle is created with a score at or above the high precision threshold
-- **THEN** the extension object on the payload records `potency_bonus` with the applied duration multiplier
+- **THEN** the extension object on the payload records `potency_bonus` with the high precision duration multiplier
 
 ### Requirement: A corrupt payload does not break the item
 The system SHALL treat payloads that cannot be read as having no payload and SHALL still handle those items without fatal failure.
