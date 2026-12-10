@@ -167,7 +167,7 @@ class MessageConfig {
          * misses them, and even a broken packaged file cannot take them away.
          */
         val BUILT_IN = mapOf(
-            "aroma.hint" to "<gray>Aroma of <recipe> <dark_gray>• <gray><tier> <dark_gray>• <gray><heat>",
+            "aroma.hint" to "<gray>Aroma:</gray> <recipe> <dark_gray>•</dark_gray> <tier> <dark_gray>•</dark_gray> <heat>",
             "feedback.vessel-water-mixed" to "<red>Clean water and brew cannot share a vessel.",
             "item.water-name" to "<#B0E0FF>Clean Water"
         )

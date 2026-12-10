@@ -136,17 +136,26 @@ object SensoryCues {
     /** Pip of a sip that was already taken. */
     const val PIP_EMPTY = "○"
 
-    /** Wisps that answer the smell of a brew. */
-    const val AROMA_WISP_COUNT = 4
+    /** Motes of daylight that answer the smell of a brew. */
+    const val AROMA_DUST_COUNT = 6
 
-    /** Distance in front of the frame the aroma wisps float at. */
-    const val AROMA_OFFSET = 0.25
+    /** Size of one mote of daylight. */
+    const val AROMA_DUST_SIZE = 1.35f
+
+    /** Wisps that answer the smell of a brew. */
+    const val AROMA_WISP_COUNT = 3
+
+    /** Distance in front of the frame the aroma motes float at. */
+    const val AROMA_OFFSET = 0.35
+
+    /** Spread of the motes around the point in front of the frame. */
+    const val AROMA_SPREAD = 0.12
 
     /** Volume of the inhale that answers the smell of a brew. */
-    const val AROMA_VOLUME = 0.5f
+    const val AROMA_VOLUME = 0.85f
 
     /** Pitch of the inhale that answers the smell of a brew. */
-    const val AROMA_PITCH = 1.0f
+    const val AROMA_PITCH = 1.1f
 
     /**
      * Time between two answers of the same player, in nanoseconds.

@@ -57,7 +57,7 @@ class MessageConfigFallbackTest {
 
         assertTrue(messageConfig.has("aroma.hint"))
         val plainText = PlainTextComponentSerializer.plainText().serialize(messageConfig.get("aroma.hint"))
-        assertTrue(plainText.contains("Aroma of"), plainText)
+        assertTrue(plainText.contains("Aroma:"), plainText)
     }
 
     @Test
@@ -66,6 +66,6 @@ class MessageConfigFallbackTest {
 
         assertTrue(messageConfig.has("aroma.hint"))
         val plainText = PlainTextComponentSerializer.plainText().serialize(messageConfig.get("aroma.hint"))
-        assertTrue(plainText.contains("Aroma of"), plainText)
+        assertTrue(plainText.contains("Aroma:"), plainText)
     }
 }

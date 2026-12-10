@@ -20,7 +20,7 @@ feedback:
   vessel-water-mixed: "<red>Clean water and brew cannot share a vessel."
 
 aroma:
-  hint: "<gray>Aroma of <recipe> <dark_gray>• <gray><tier> <dark_gray>• <gray><heat>"
+  hint: "<gray>Aroma:</gray> <recipe> <dark_gray>•</dark_gray> <tier> <dark_gray>•</dark_gray> <heat>"
 
 command:
   no-permission: "<red>You do not have permission to use this command."
