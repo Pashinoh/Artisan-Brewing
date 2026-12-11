@@ -54,6 +54,7 @@ class BeverageFactory(messages: MessageConfig) {
      * @param highPrecision               true when the brew reached the high precision threshold
      * @param highPrecisionDurationMultiplier duration multiplier of a perfect artisan brew
      * @param spoiled                     true when the batch is ruined or burnt through its window
+     * @param sample                      environment sampled at the lock
      */
     fun create(
         recipe: Recipe,
@@ -64,12 +65,18 @@ class BeverageFactory(messages: MessageConfig) {
         batchIndex: Int,
         highPrecision: Boolean,
         highPrecisionDurationMultiplier: Double,
-        spoiled: Boolean
+        spoiled: Boolean,
+        sample: TerroirSample = TerroirSample.EMPTY
     ): ItemStack {
         val effectiveTier = tierFor(spoiled, tier)
-        val multiplier = durationMultiplier(effectiveTier, score, highPrecisionDurationMultiplier)
+        val multiplier = durationMultiplier(
+            effectiveTier,
+            score,
+            highPrecisionDurationMultiplier,
+            sample
+        )
         val precise = highPrecision && effectiveTier == QualityTier.ARTISAN
-        val ext = extensionEntries(batchIndex, precise, highPrecisionDurationMultiplier)
+        val ext = extensionEntries(batchIndex, precise, highPrecisionDurationMultiplier, sample)
         val payload = BrewPayload(
             BrewPayload.CURRENT_VERSION,
             recipe.id,
@@ -205,10 +212,15 @@ class BeverageFactory(messages: MessageConfig) {
      * effect and no brew, so a player can drink it without a sip of a brew.
      * The pips show how much water is left.
      *
-     * @param preset   vessel that holds the water
-     * @param sipsLeft pips of water that are present
+     * @param preset    vessel that holds the water
+     * @param sipsLeft  pips of water that are present
+     * @param rainwater true when the water is rain water
      */
-    fun createWaterVessel(preset: VesselPreset, sipsLeft: Int): ItemStack {
+    fun createWaterVessel(
+        preset: VesselPreset,
+        sipsLeft: Int,
+        rainwater: Boolean = false
+    ): ItemStack {
         val left = sipsLeft.coerceIn(0, preset.maxSips)
         val item = ItemStack(Material.POTION)
         val meta = requireNotNull(item.itemMeta as? PotionMeta) {
@@ -222,6 +234,14 @@ class BeverageFactory(messages: MessageConfig) {
                 .append(messages.get("item.water-name"))
         )
         meta.lore(listOf(messages.render("<gray>${SensoryCues.pips(left, preset.maxSips)}")))
+        val ext = LinkedHashMap<String, Any>()
+        ext[BrewPayload.EXT_VESSEL_ID] = preset.id
+        ext[BrewPayload.EXT_SIPS_LEFT] = left
+        ext[BrewPayload.EXT_SIPS_TOTAL] = preset.maxSips
+        ext[BrewPayload.EXT_IS_WATER] = true
+        if (rainwater) {
+            ext[BrewPayload.EXT_WATER_ORIGIN] = BrewPayload.WATER_ORIGIN_RAINWATER
+        }
         val payload = BrewPayload(
             BrewPayload.CURRENT_VERSION,
             null,
@@ -231,12 +251,7 @@ class BeverageFactory(messages: MessageConfig) {
             null,
             0L,
             null,
-            mapOf(
-                BrewPayload.EXT_VESSEL_ID to preset.id,
-                BrewPayload.EXT_SIPS_LEFT to left,
-                BrewPayload.EXT_SIPS_TOTAL to preset.maxSips,
-                BrewPayload.EXT_IS_WATER to true
-            )
+            ext
         )
         meta.persistentDataContainer.set(
             payloadKey,
@@ -253,14 +268,38 @@ class BeverageFactory(messages: MessageConfig) {
      * Builds a plain bottle of clean water.
      *
      * The bottle carries no payload: it is a vanilla water bottle, so it can
-     * be used at a cauldron and drunk like any other.
+     * be used at a cauldron and drunk like any other. A bottle of rain water
+     * carries the origin of its water, so the provenance survives the decant.
+     *
+     * @param rainwater true when the water is rain water
      */
-    fun createWaterBottle(): ItemStack {
+    fun createWaterBottle(rainwater: Boolean = false): ItemStack {
         val item = ItemStack(Material.POTION)
         val meta = requireNotNull(item.itemMeta as? PotionMeta) {
             "a potion item must carry potion metadata"
         }
         meta.setBasePotionType(PotionType.WATER)
+        if (rainwater) {
+            val payload = BrewPayload(
+                BrewPayload.CURRENT_VERSION,
+                null,
+                null,
+                0,
+                null,
+                null,
+                0L,
+                null,
+                mapOf(
+                    BrewPayload.EXT_IS_WATER to true,
+                    BrewPayload.EXT_WATER_ORIGIN to BrewPayload.WATER_ORIGIN_RAINWATER
+                )
+            )
+            meta.persistentDataContainer.set(
+                payloadKey,
+                PersistentDataType.STRING,
+                payload.toJson()
+            )
+        }
         item.itemMeta = meta
         return item
     }
@@ -324,6 +363,7 @@ class BeverageFactory(messages: MessageConfig) {
      *
      * @param recipe locked recipe, null for a batch that never locked one
      * @param heat   heat source, null when the batch had none
+     * @param traits names of the traits that were sampled at the lock
      */
     internal fun lore(
         recipe: Recipe?,
@@ -331,7 +371,8 @@ class BeverageFactory(messages: MessageConfig) {
         score: Int,
         heat: HeatSource?,
         brewer: String,
-        highPrecision: Boolean
+        highPrecision: Boolean,
+        traits: List<String> = emptyList()
     ): List<Component> {
         val lines = mutableListOf<Component>()
         if (recipe != null) {
@@ -354,6 +395,14 @@ class BeverageFactory(messages: MessageConfig) {
         )
         if (heat != null) {
             lines.add(messages.get("item.lore.heat", Placeholder.unparsed("heat", heat.displayName)))
+        }
+        if (traits.isNotEmpty()) {
+            lines.add(
+                messages.get(
+                    "item.lore.terroir",
+                    Placeholder.unparsed("traits", traits.joinToString(", "))
+                )
+            )
         }
         lines.add(messages.get("item.lore.brewer", Placeholder.unparsed("brewer", brewer)))
         return lines
@@ -413,10 +462,22 @@ class BeverageFactory(messages: MessageConfig) {
             payload.score,
             heatSourceOf(payload),
             payload.brewerName ?: "",
-            payload.potencyBonus() != null
+            payload.potencyBonus() != null,
+            traitNamesOf(payload)
         ).toMutableList()
         lines.add(messages.render("<gray>${SensoryCues.pips(portion.sipsLeft, portion.sipsTotal)}"))
         return lines
+    }
+
+    /**
+     * The names of the traits the payload carries, in readable words.
+     */
+    private fun traitNamesOf(payload: BrewPayload): List<String> {
+        val traits = payload.environment()?.get("traits") as? List<*> ?: return emptyList()
+        return traits.mapNotNull { entry ->
+            val name = entry as? String ?: return@mapNotNull null
+            TerroirTrait.byName(name)?.displayName ?: name
+        }
     }
 
     /**
@@ -560,6 +621,9 @@ class BeverageFactory(messages: MessageConfig) {
         /** The shortest duration multiplier an artisan brew can carry. */
         private const val ARTISAN_MIN_MULTIPLIER = 0.90
 
+        /** The longest duration multiplier a brew can carry. */
+        private const val MAX_MULTIPLIER = 1.40
+
         /**
          * Visibility flags of every effect on a brewed beverage.
          *
@@ -586,20 +650,27 @@ class BeverageFactory(messages: MessageConfig) {
          * The duration multiplier of a tier.
          *
          * An artisan brew scales with its score, the other tiers keep their
-         * own duration.
+         * own duration. The potency bonus of the sampled environment is added
+         * to an artisan brew, and the result never passes the cap.
          *
          * @param score               score of the brew
          * @param highPrecisionMultiplier duration multiplier of a perfect artisan brew
+         * @param sample              environment sampled at the lock
          */
         @JvmStatic
+        @JvmOverloads
         fun durationMultiplier(
             tier: QualityTier,
             score: Int,
-            highPrecisionMultiplier: Double
-        ): Double = if (tier == QualityTier.ARTISAN) {
-            artisanMultiplier(score, highPrecisionMultiplier)
-        } else {
-            1.0
+            highPrecisionMultiplier: Double,
+            sample: TerroirSample = TerroirSample.EMPTY
+        ): Double {
+            val base = if (tier == QualityTier.ARTISAN) {
+                artisanMultiplier(score, highPrecisionMultiplier)
+            } else {
+                1.0
+            }
+            return (base + sample.potencyBonusFor(tier)).coerceIn(ARTISAN_MIN_MULTIPLIER, MAX_MULTIPLIER)
         }
 
         /**
@@ -659,19 +730,47 @@ class BeverageFactory(messages: MessageConfig) {
 
         /**
          * Extension entries recorded on the payload of a harvested bottle.
+         *
+         * The environment of the brew is written as one entry, so the traits
+         * and the modifiers they produced travel with the bottle.
+         *
+         * @param batchIndex   1-based index of the bottle
+         * @param highPrecision true when the brew reached the high precision mark
+         * @param durationMultiplier duration multiplier of a perfect artisan brew
+         * @param sample       environment sampled at the lock
          */
         @JvmStatic
+        @JvmOverloads
         fun extensionEntries(
             batchIndex: Int,
             highPrecision: Boolean,
-            durationMultiplier: Double
+            durationMultiplier: Double,
+            sample: TerroirSample = TerroirSample.EMPTY
         ): Map<String, Any> {
             val ext = mutableMapOf<String, Any>()
             ext[BrewPayload.EXT_BATCH_INDEX] = batchIndex
             if (highPrecision) {
                 ext[BrewPayload.EXT_POTENCY_BONUS] = durationMultiplier
             }
+            if (sample.traits.isNotEmpty()) {
+                ext[BrewPayload.EXT_ENV] = environmentEntries(sample)
+            }
             return ext
+        }
+
+        /**
+         * The environment of a brew: the traits that were sampled and the
+         * modifiers they produced.
+         */
+        @JvmStatic
+        fun environmentEntries(sample: TerroirSample): Map<String, Any> {
+            val env = LinkedHashMap<String, Any>()
+            env["traits"] = sample.names()
+            env["speed_multiplier"] = sample.speedMultiplier
+            env["window_multiplier"] = sample.windowMultiplier
+            env["score_bonus"] = sample.scoreBonus
+            env["potency_bonus"] = sample.potencyBonus
+            return env
         }
 
         /**

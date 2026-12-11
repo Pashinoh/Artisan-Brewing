@@ -6,7 +6,7 @@ thermal-extraction brewing station. No client mod, no resource pack, no NMS.
 ## Quick Start
 
 1. Requirements: PaperMC 26.1+, Java 25.
-2. Download the release jar (`artisan-brewing-0.8.5.jar`) from the
+2. Download the release jar (`artisan-brewing-0.9.0.jar`) from the
    [releases page](https://github.com/Pashinoh/Artisan-Brewing/releases)
    and drop it into `plugins/`.
 3. Restart the server. Paper resolves the Kotlin stdlib from Maven Central on first load; an
@@ -23,6 +23,21 @@ thermal-extraction brewing station. No client mod, no resource pack, no NMS.
 4. Pull a bottle with a `GLASS_BOTTLE`. Every sip is a full dose; the lore shows pips (`◉` for
    remaining, `○` for consumed). Pour a bottle into the vessel in your other hand, or decant sips
    back into a glass bottle.
+
+## Preparations and Terroir
+
+- **Crushed preparations** (Crafting Table, Stonecutter): `WHEAT:crushed` can be used in recipes
+  like `crushed_honey_tea`. **Dried preparations** (Campfire, Smoker): `APPLE:dried` can be used
+  in recipes.
+- **Five terroir traits** affect your brew (sampled once at lock, frozen for the session):
+  - `NETHER`: speed ×1.25, window ×0.75, +3 score and +0.15 potency (ARTISAN only, cap ×1.40)
+  - `RAINWATER`: window ×1.25 (cap ×1.35 with `HIGH_ALTITUDE`)
+  - `HIGH_ALTITUDE`: window ×1.25 (if cauldron at or above `terroir.high-altitude-y`, default 200)
+  - `FULL_MOON`: +3 score (cap +5 with `THUNDERSTORM`)
+  - `THUNDERSTORM`: +3 score (cap +5 with `FULL_MOON`)
+  The traits appear in the bottle lore and are printed by `/brew info`.
+- **Rain water provenance**: water collected during a storm with open sky is tracked; vessels
+  carry `water_origin: rainwater` and can return it to a cauldron.
 
 ## Vessels and Aroma
 
@@ -46,11 +61,12 @@ All files live in `plugins/ArtisanBrewing/`:
 
 | File | Purpose |
 | :--- | :--- |
-| `config.yml` | Heat speed and window multipliers, steep ratio, high-precision threshold, visual radius, session cap |
+| `config.yml` | Heat speed and window multipliers, steep ratio, high-precision threshold, visual radius, session cap, terroir settings (`terroir.high-altitude-y`) |
 | `messages.yml` | Player-facing MiniMessage strings |
 | `recipes.yml` | Recipe presets: ingredients, time, window, effects |
+| `preparations.yml` | Prepared ingredients: material, kind, stations, tags, item models |
 | `vessels.yml` | Vessel presets (`carafe`, `travelers_flask`) with sip limits and crafting recipes |
-| `active-sessions.json` | Active `INFUSING` / `BREWING` sessions, written on shutdown and consumed on startup |
+| `active-sessions.json` | Active `INFUSING` / `BREWING` sessions (schema v2), written on shutdown and consumed on startup |
 
 ## Administrator Commands
 
@@ -58,7 +74,7 @@ All commands require the `brewing.admin` permission (operators have it by defaul
 
 | Command | Effect |
 | :--- | :--- |
-| `/brew reload` | Reloads config, messages, recipes, and vessels |
+| `/brew reload` | Reloads config, messages, recipes, preparations, and vessels |
 | `/brew give <recipe> <tier> [player]` | Hands a bottle of the recipe to the player |
 | `/brew info` | Prints the payload of the held item |
 

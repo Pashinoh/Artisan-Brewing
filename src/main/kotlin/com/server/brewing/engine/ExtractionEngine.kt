@@ -83,10 +83,14 @@ object ExtractionEngine {
      * falls from 100 at the ideal time to 70 at the end of the ripening
      * window. A brew that is not steep enough to harvest has no score either.
      *
+     * The score bonus of the sampled environment is added inside the band of
+     * the tier, so no modifier ever promotes a brew to another tier.
+     *
      * @param effectiveSeconds effective extraction time
      * @param idealSeconds     ideal extraction time of the recipe
      * @param windowSeconds    effective ripening window
      * @param minSteepRatio    share of the ideal time that has to pass before a harvest is allowed
+     * @param sample           environment sampled at the lock
      */
     @JvmStatic
     fun score(
@@ -94,13 +98,14 @@ object ExtractionEngine {
         effectiveSeconds: Double,
         idealSeconds: Int,
         windowSeconds: Double,
-        minSteepRatio: Double
+        minSteepRatio: Double,
+        sample: TerroirSample = TerroirSample.EMPTY
     ): Int {
         if (tier == QualityTier.BURNT || idealSeconds <= 0) {
             return 0
         }
         val minSteep = idealSeconds * minSteepRatio
-        return when (tier) {
+        val base = when (tier) {
             QualityTier.RAW -> 0
             QualityTier.WEAK -> {
                 val span = idealSeconds - minSteep
@@ -109,7 +114,7 @@ object ExtractionEngine {
                 } else {
                     ((effectiveSeconds - minSteep) / span).coerceIn(0.0, 1.0)
                 }
-                (40.0 + 29.0 * ratio).roundToInt().coerceIn(40, 69)
+                (40.0 + 29.0 * ratio).roundToInt()
             }
             QualityTier.ARTISAN -> {
                 val ratio = if (windowSeconds <= 0.0) {
@@ -117,9 +122,34 @@ object ExtractionEngine {
                 } else {
                     ((effectiveSeconds - idealSeconds) / windowSeconds).coerceIn(0.0, 1.0)
                 }
-                (100.0 - 30.0 * ratio).roundToInt().coerceIn(70, 100)
+                (100.0 - 30.0 * ratio).roundToInt()
             }
             QualityTier.BURNT -> 0
         }
+        if (tier == QualityTier.RAW) {
+            return 0
+        }
+        val bonus = sample.scoreBonusFor(tier)
+        return (base + bonus).coerceIn(bandLow(tier), bandHigh(tier))
+    }
+
+    /**
+     * The lowest score of the band of a tier.
+     */
+    @JvmStatic
+    fun bandLow(tier: QualityTier): Int = when (tier) {
+        QualityTier.WEAK -> 40
+        QualityTier.ARTISAN -> 70
+        else -> 0
+    }
+
+    /**
+     * The highest score of the band of a tier.
+     */
+    @JvmStatic
+    fun bandHigh(tier: QualityTier): Int = when (tier) {
+        QualityTier.WEAK -> 69
+        QualityTier.ARTISAN -> 100
+        else -> 0
     }
 }

@@ -6,7 +6,7 @@ Establishing the configuration data form and item data used by the brewing machi
 ## Requirements
 
 ### Requirement: Recipe file schema
-The system SHALL load recipes from `recipes.yml` where each recipe contains a unique ID, display name, sequential list of ingredients as Minecraft materials, ideal time in seconds, ripening window width in seconds, liquid color RGB, lore, list of potion effects, and optional visual fields `item_model` and `custom_model_data`.
+The system SHALL load recipes from `recipes.yml` where each recipe contains a unique ID, display name, sequential list of ingredient keys, ideal time in seconds, ripening window width in seconds, liquid color RGB, lore, list of potion effects, and optional visual fields `item_model` and `custom_model_data`. An ingredient key SHALL be a Minecraft material and MAY name a preparation kind after a colon, as in `WHEAT:crushed`.
 
 #### Scenario: A complete recipe loads
 - **WHEN** `recipes.yml` loads one recipe with all required fields filled and optional visual fields empty
@@ -21,7 +21,7 @@ The system SHALL load recipes from `recipes.yml` where each recipe contains a un
 - **THEN** the resulting item uses pure vanilla appearance
 
 ### Requirement: Recipe validation rules
-The system SHALL reject recipes whose IDs are duplicates, whose ingredients are not known Minecraft materials, whose ingredient count is outside the range two to three, whose ideal time is not positive, whose ripening window is negative, or whose ingredient list is a prefix of another recipe's ingredient list. Rejected recipes SHALL not be loaded.
+The system SHALL reject recipes whose IDs are duplicates, whose ingredient keys are not known, whose ingredient count is outside the range two to three, whose ideal time is not positive, whose ripening window is negative, or whose ingredient key list is a prefix of another recipe's ingredient key list. Rejected recipes SHALL not be loaded.
 
 #### Scenario: A duplicate id is rejected
 - **WHEN** two recipes in `recipes.yml` use the same ID
@@ -40,15 +40,15 @@ The system SHALL reject recipes whose IDs are duplicates, whose ingredients are 
 - **THEN** the system rejects that recipe and records an error mentioning the problematic duration value
 
 ### Requirement: The global ingredient pool
-The system SHALL derive the global ingredient pool from the recipes that were actually loaded, so that a material of a rejected preset is not part of the pool. The pool SHALL contain every ingredient material of every accepted recipe and nothing else.
+The system SHALL derive the global ingredient pool from the recipes that were actually loaded, so that a material of a rejected preset is not part of the pool. The pool SHALL contain every ingredient key of every accepted recipe and nothing else.
 
 #### Scenario: The pool holds the ingredients of the loaded recipes
 - **WHEN** several recipes load successfully
-- **THEN** the global ingredient pool contains every ingredient material of those recipes
+- **THEN** the global ingredient pool contains every ingredient key of those recipes
 
 #### Scenario: A rejected preset contributes nothing
-- **WHEN** a preset is rejected because its ingredient list is a prefix of another preset's list
-- **THEN** the materials of that rejected preset are not part of the global ingredient pool
+- **WHEN** a preset is rejected because its ingredient key list is a prefix of another preset's list
+- **THEN** the keys of that rejected preset are not part of the global ingredient pool
 
 #### Scenario: A foreign material is outside the pool
 - **WHEN** a material is used in no loaded recipe
@@ -84,7 +84,7 @@ The system SHALL read every setting of `config.yml` with its built-in default, s
 - **THEN** the system uses the packaged message for that key and reports the number of filled keys to the console
 
 ### Requirement: Versioned payload on the beverage item
-The system SHALL store payload data on beverage items as a single versioned value containing the schema version, recipe ID, quality tier, score, brewer UUID and name, brew time, heat source, and extension object. The extension object SHALL record the bottle's 1-based batch index as `batch_index` and the high precision duration multiplier as `potency_bonus`, and SHALL be an empty object when neither applies. Payload reading SHALL reject payloads whose version number is unknown.
+The system SHALL store payload data on beverage items as a single versioned value containing the schema version, recipe ID, quality tier, score, brewer UUID and name, brew time, heat source, and extension object. The extension object SHALL record the batch index as `batch_index`, the potency bonus as `potency_bonus`, and the portion state of the drink, and SHALL be empty when none of them applies. Payload reading SHALL reject payloads whose version number is unknown.
 
 #### Scenario: The payload is written on harvest
 - **WHEN** a player harvests a successful brewing session
@@ -95,7 +95,7 @@ The system SHALL store payload data on beverage items as a single versioned valu
 - **THEN** the system rejects processing that payload and records an error message
 
 #### Scenario: The extension object is empty by default
-- **WHEN** a payload is created without a batch index and without a potency bonus
+- **WHEN** a payload is created without a batch index, without a potency bonus, and without a portion state
 - **THEN** the extension object on the payload contains an empty object ready to hold new properties in future updates
 
 #### Scenario: The batch index is stored in the extension object
@@ -105,6 +105,10 @@ The system SHALL store payload data on beverage items as a single versioned valu
 #### Scenario: The potency bonus is stored in the extension object
 - **WHEN** an `ARTISAN` bottle is created with a score at or above the high precision threshold
 - **THEN** the extension object on the payload records `potency_bonus` with the high precision duration multiplier
+
+#### Scenario: The schema version stays at one
+- **WHEN** a payload is written for a brewed drink
+- **THEN** the payload records the schema version number `1`
 
 ### Requirement: A corrupt payload does not break the item
 The system SHALL treat payloads that cannot be read as having no payload and SHALL still handle those items without fatal failure.
@@ -133,3 +137,62 @@ The system SHALL ship five to six recipe presets, SHALL spread their ideal steep
 #### Scenario: The shipped presets cover the heat ladder
 - **WHEN** the shipped `recipes.yml` presets are inspected
 - **THEN** the set holds five or six presets with ideal times spread over at least forty-five seconds, and it contains both two-ingredient and three-ingredient sequences
+
+### Requirement: The extension object carries the portion state of a drink
+The system SHALL record the portion state of a drink in the extension object of its payload, using the entry `vessel_id` for the vessel that holds the drink, the entry `sips_left` for the sips still present, the entry `sips_total` for the sips the drink was divided into, and the entry `base_duration_ticks` for the undivided duration of the effects of the drink in ticks, and SHALL leave out an entry that does not apply to the drink.
+
+#### Scenario: The sips of a drink are stored
+- **WHEN** a drink is divided into sips
+- **THEN** the extension object on the payload records `sips_left` with the sips still present and `sips_total` with the sips the drink was divided into
+
+#### Scenario: The vessel of a drink is stored
+- **WHEN** a drink is held in a vessel
+- **THEN** the extension object on the payload records `vessel_id` with the id of that vessel
+
+#### Scenario: The base duration of a drink is stored
+- **WHEN** a drink is divided into sips
+- **THEN** the extension object on the payload records `base_duration_ticks` with the undivided duration of the effects of that drink in ticks, as a map from effect type to duration when the effects of the drink differ in duration
+
+#### Scenario: A drink without a portion state stores no portion entries
+- **WHEN** a payload is written for a brewed drink that was never divided
+- **THEN** the extension object on the payload records no `vessel_id`, no `sips_left`, no `sips_total`, and no `base_duration_ticks`
+
+### Requirement: A payload without portion state reads as one sip
+The system SHALL read a payload that carries no `sips_left` and no `sips_total` as a drink of one sip out of one in a standard glass bottle, so that a bottle written by an earlier release keeps working.
+
+#### Scenario: A bottle of an earlier release reads as one sip
+- **WHEN** a bottle carries a payload without `sips_left` and without `sips_total`
+- **THEN** the system reads that drink as one sip out of one in a standard glass bottle
+
+### Requirement: An unknown vessel falls back to the standard bottle
+The system SHALL read a payload whose `vessel_id` names a vessel that is not loaded as a drink of one sip out of one in a standard glass bottle, and SHALL NOT fail on such a payload.
+
+#### Scenario: A vessel that no longer exists falls back
+- **WHEN** a bottle carries a payload whose `vessel_id` names a vessel that is not loaded
+- **THEN** the system reads that drink as one sip out of one in a standard glass bottle and does not fail
+
+#### Scenario: A removed vessel keeps the item usable
+- **WHEN** a player uses a bottle whose vessel was removed from the configuration
+- **THEN** the bottle is still handled as a drink and no error stops the server
+
+### Requirement: The environment snapshot is stored in the extension object
+The system SHALL store the sampled environment of a brew in the `env` entry of the extension object of the payload, with the names of its traits and the multipliers and bonuses they produced, and SHALL leave that entry out for a brew that was sampled without any trait.
+
+#### Scenario: The snapshot is written on harvest
+- **WHEN** a player harvests a bottle from a session that carries sampled traits
+- **THEN** the extension object on the payload records the `env` entry with those traits and their modifiers
+
+#### Scenario: A brew without traits has no snapshot
+- **WHEN** a player harvests a bottle from a session that carries no trait
+- **THEN** the extension object on the payload records no `env` entry
+
+### Requirement: The water origin is stored in the extension object
+The system SHALL store the origin of the water of a drink in the `water_origin` entry of the extension object of the payload, with the value `rainwater` for rain water, and SHALL leave that entry out for every other origin.
+
+#### Scenario: The origin is written into the vessel
+- **WHEN** a vessel is filled with rain water
+- **THEN** the extension object on the payload records `water_origin` with the value `rainwater`
+
+#### Scenario: Plain water carries no origin
+- **WHEN** a vessel is filled with plain water
+- **THEN** the extension object on the payload records no `water_origin` entry

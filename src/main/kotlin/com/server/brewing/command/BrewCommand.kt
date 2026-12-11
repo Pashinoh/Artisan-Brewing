@@ -97,6 +97,14 @@ class BrewCommand(private val plugin: BrewingPlugin) : CommandExecutor, TabCompl
             plugin.messages().send(sender, "command.info-empty")
         } else {
             for (key in ext.keys.sorted()) {
+                if (key == BrewPayload.EXT_ENV) {
+                    // The environment is a group of fields, so every one of
+                    // them is printed on a line of its own.
+                    for ((field, value) in payload.environment().orEmpty()) {
+                        infoField(sender, "env.$field", formatValue(value))
+                    }
+                    continue
+                }
                 infoField(sender, key, formatValue(ext[key]))
             }
         }
@@ -121,6 +129,7 @@ class BrewCommand(private val plugin: BrewingPlugin) : CommandExecutor, TabCompl
     private fun formatValue(value: Any?): String = when (value) {
         null -> "-"
         is Double -> if (value == value.toLong().toDouble()) value.toLong().toString() else value.toString()
+        is List<*> -> value.joinToString(", ") { entry -> entry.toString() }
         else -> value.toString()
     }
 

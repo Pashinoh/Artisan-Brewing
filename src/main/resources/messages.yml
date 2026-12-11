@@ -47,5 +47,6 @@ item:
     quality: "<!i><#F16D34><tier> <dark_gray>• <white><score>/100"
     brewer: "<!i><dark_gray>Brewed by <gray><brewer>"
     heat: "<!i><gray>Heat: <white><heat>"
+    terroir: "<!i><dark_gray>Terroir: <gray><traits>"
     precision: "<gold> (★ High Precision)"
     empty: "<!i><dark_gray>Empty · <gray><capacity> sips"

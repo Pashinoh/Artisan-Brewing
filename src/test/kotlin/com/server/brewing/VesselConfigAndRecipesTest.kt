@@ -150,15 +150,14 @@ class VesselConfigAndRecipesTest : PluginTestBase() {
         (choice as? RecipeChoice.ExactChoice)?.choices?.firstOrNull()
 
     /**
-     * The items in a 3 by 3 crafting grid.
+     * True when the recipe accepts the item in one of its slots.
+     *
+     * The mock server files every recipe under the crafting type, so its
+     * crafting grid lookup cannot be used once the plugin registers a
+     * stonecutter recipe.
      */
-    private fun matrixOf(vararg items: ItemStack): Array<ItemStack> {
-        val matrix = Array(9) { ItemStack(Material.AIR) }
-        for (index in items.indices) {
-            matrix[index] = items[index]
-        }
-        return matrix
-    }
+    private fun accepts(recipe: ShapelessRecipe, item: ItemStack): Boolean =
+        recipe.choiceList.any { choice -> choice.test(item) }
 
     @Test
     fun theTravelersFlaskAsksForTheEmptyCarafe() {
@@ -185,16 +184,8 @@ class VesselConfigAndRecipesTest : PluginTestBase() {
         )
 
         assertFalse(prereq.isSimilar(ItemStack(Material.GLASS_BOTTLE)))
-        assertNull(
-            server.getCraftingRecipe(
-                matrixOf(
-                    ItemStack(Material.GLASS_BOTTLE),
-                    ItemStack(Material.LEATHER),
-                    ItemStack(Material.COPPER_INGOT),
-                    ItemStack(Material.AMETHYST_SHARD)
-                ),
-                world
-            ),
+        assertFalse(
+            accepts(shapeless, ItemStack(Material.GLASS_BOTTLE)),
             "a plain bottle crafts the travelers flask"
         )
     }
@@ -220,16 +211,8 @@ class VesselConfigAndRecipesTest : PluginTestBase() {
         )
 
         assertFalse(prereq.isSimilar(filledCarafe))
-        assertNull(
-            server.getCraftingRecipe(
-                matrixOf(
-                    filledCarafe,
-                    ItemStack(Material.LEATHER),
-                    ItemStack(Material.COPPER_INGOT),
-                    ItemStack(Material.AMETHYST_SHARD)
-                ),
-                world
-            ),
+        assertFalse(
+            accepts(shapeless, filledCarafe),
             "a filled carafe crafts the travelers flask"
         )
         // The empty carafe is the only vessel the recipe accepts.

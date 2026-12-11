@@ -8,7 +8,6 @@ import com.server.brewing.engine.HeatSource
 import com.server.brewing.listener.CauldronInteractListener
 import java.util.UUID
 import org.bukkit.Color
-import org.bukkit.Material
 import org.bukkit.configuration.file.YamlConfiguration
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -20,7 +19,7 @@ class BrewContextTest {
     private fun recipe(): Recipe = Recipe(
         "tea",
         "Tea",
-        listOf(Material.HONEY_BOTTLE, Material.SWEET_BERRIES),
+        listOf("HONEY_BOTTLE", "SWEET_BERRIES"),
         60,
         15,
         Color.fromRGB(224, 163, 60),
@@ -44,7 +43,7 @@ class BrewContextTest {
     @Test
     fun lockingRecipeMovesStateToBrewingAndStartsTimer() {
         val context = context()
-        context.addIngredient(Material.HONEY_BOTTLE)
+        context.addIngredient("HONEY_BOTTLE")
         context.lock(recipe(), HeatSource.CAMPFIRE)
 
         assertEquals(BrewState.BREWING, context.state())
@@ -54,7 +53,7 @@ class BrewContextTest {
     @Test
     fun ruinedSessionFreezesTimeAndCannotRecover() {
         val context = context()
-        context.addIngredient(Material.HONEY_BOTTLE)
+        context.addIngredient("HONEY_BOTTLE")
         context.lock(recipe(), HeatSource.CAMPFIRE)
         context.ruin()
         val frozen = context.elapsedNanos()
@@ -92,7 +91,7 @@ class BrewContextTest {
         context.restoreBrewing(
             recipe(),
             HeatSource.CAMPFIRE,
-            listOf(Material.HONEY_BOTTLE),
+            listOf("HONEY_BOTTLE"),
             1,
             elapsed
         )
@@ -106,10 +105,10 @@ class BrewContextTest {
     fun restoredInfusionKeepsTheCollectedIngredients() {
         val context = context()
 
-        context.restoreInfusion(listOf(Material.HONEY_BOTTLE), 0)
+        context.restoreInfusion(listOf("HONEY_BOTTLE"), 0)
 
         assertEquals(BrewState.INFUSING, context.state())
-        assertEquals(listOf(Material.HONEY_BOTTLE), context.ingredients())
+        assertEquals(listOf("HONEY_BOTTLE"), context.ingredients())
         assertEquals(0L, context.elapsedNanos())
     }
 
@@ -172,25 +171,25 @@ class BrewContextTest {
             }
         )
         val context = context()
-        context.addIngredient(Material.HONEY_BOTTLE)
+        context.addIngredient("HONEY_BOTTLE")
 
         // The off hand holds the ingredient that would complete the recipe.
-        assertTrue(registry.isValidPrefix(context.ingredients() + Material.SWEET_BERRIES))
+        assertTrue(registry.isValidPrefix(context.ingredients() + "SWEET_BERRIES"))
         // A foreign off hand item does not continue any recipe.
-        assertFalse(registry.isValidPrefix(context.ingredients() + Material.DIRT))
+        assertFalse(registry.isValidPrefix(context.ingredients() + "DIRT"))
 
         assertEquals(BrewState.INFUSING, context.state())
-        assertEquals(listOf(Material.HONEY_BOTTLE), context.ingredients())
+        assertEquals(listOf("HONEY_BOTTLE"), context.ingredients())
         assertEquals(
             Match.COMPLETE,
-            registry.evaluate(context.ingredients(), Material.SWEET_BERRIES).match
+            registry.evaluate(context.ingredients(), "SWEET_BERRIES").match
         )
     }
 
     @Test
     fun ruinedSessionIsSpoiled() {
         val context = context()
-        context.addIngredient(Material.HONEY_BOTTLE)
+        context.addIngredient("HONEY_BOTTLE")
         context.lock(recipe(), HeatSource.CAMPFIRE)
         context.ruin()
 
@@ -206,7 +205,7 @@ class BrewContextTest {
     @Test
     fun brewingSessionPastWindowIsSpoiled() {
         val context = context()
-        context.addIngredient(Material.HONEY_BOTTLE)
+        context.addIngredient("HONEY_BOTTLE")
         context.lock(recipe(), HeatSource.CAMPFIRE)
 
         assertTrue(context.isSpoiled(100.0, 60, 15.0))
@@ -215,7 +214,7 @@ class BrewContextTest {
     @Test
     fun brewingSessionInsideWindowIsNotSpoiled() {
         val context = context()
-        context.addIngredient(Material.HONEY_BOTTLE)
+        context.addIngredient("HONEY_BOTTLE")
         context.lock(recipe(), HeatSource.CAMPFIRE)
 
         assertFalse(context.isSpoiled(70.0, 60, 15.0))

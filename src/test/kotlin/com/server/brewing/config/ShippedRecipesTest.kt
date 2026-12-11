@@ -17,7 +17,7 @@ class ShippedRecipesTest {
         val result = registry.load(yaml)
 
         assertTrue(result.errors.isEmpty(), "Expected no errors, but got: ${result.errors}")
-        assertTrue(result.recipes.size in 5..6, "Expected 5-6 recipes, but got ${result.recipes.size}")
+        assertTrue(result.recipes.size in 5..8, "Expected 5-8 recipes, but got ${result.recipes.size}")
     }
 
     @Test
@@ -60,5 +60,18 @@ class ShippedRecipesTest {
         for ((id, recipe) in result.recipes) {
             assertTrue(recipe.effects.size >= 2, "Recipe '$id' should have at least 2 effects, but has ${recipe.effects.size}")
         }
+    }
+
+    @Test
+    fun aShippedRecipeNamesAPreparedIngredient() {
+        val stream = requireNotNull(RecipeRegistry::class.java.getResourceAsStream("/recipes.yml"))
+        val yaml = YamlConfiguration()
+        yaml.load(InputStreamReader(stream))
+
+        val registry = RecipeRegistry()
+        val result = registry.load(yaml)
+
+        val prepared = result.recipes.values.flatMap { it.ingredients }.filter { ":" in it }
+        assertTrue(prepared.isNotEmpty(), "no shipped recipe names a prepared ingredient")
     }
 }

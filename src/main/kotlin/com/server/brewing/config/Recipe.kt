@@ -1,16 +1,18 @@
 package com.server.brewing.config
 
 import org.bukkit.Color
-import org.bukkit.Material
 import org.bukkit.Particle
 
 /**
  * One recipe loaded from `recipes.yml`.
+ *
+ * The ingredients are ingredient keys: the material of a raw ingredient and
+ * the material and the preparation kind of a prepared one.
  */
 data class Recipe(
     val id: String,
     val displayName: String,
-    val ingredients: List<Material>,
+    val ingredients: List<String>,
     val idealTimeSeconds: Int,
     val windowTimeSeconds: Int,
     val color: Color,
@@ -42,12 +44,12 @@ data class Recipe(
     /**
      * True if the collected ingredient list exactly matches this recipe's list.
      */
-    fun matchesExactly(collected: List<Material>): Boolean = ingredients == collected
+    fun matchesExactly(collected: List<String>): Boolean = ingredients == collected
 
     /**
      * True if [prefix] is a prefix of this recipe's ingredient list.
      */
-    fun startsWith(prefix: List<Material>): Boolean {
+    fun startsWith(prefix: List<String>): Boolean {
         if (prefix.size > ingredients.size) {
             return false
         }

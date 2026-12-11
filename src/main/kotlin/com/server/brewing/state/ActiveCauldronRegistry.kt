@@ -17,6 +17,10 @@ import org.bukkit.block.Block
  * The registry also tracks the *idle* heated cauldrons: water cauldrons above a lit heat
  * source that carry no session. Their positions live in a primitive set per world, so the
  * visual task can bubble on them without scanning the world for blocks.
+ *
+ * The registry also tracks the cauldrons that hold *rain water*: a storm fills an exposed
+ * cauldron, and the origin of that water follows the vessel it is scooped into. The marks
+ * live in memory only, so a restart forgets them and no second file is written.
  */
 class ActiveCauldronRegistry(private val maxPerChunk: Int) {
 
@@ -25,6 +29,7 @@ class ActiveCauldronRegistry(private val maxPerChunk: Int) {
         val chunkCounts = Long2IntOpenHashMap()
         val idle = LongOpenHashSet()
         val idleChunkCounts = Long2IntOpenHashMap()
+        val rainwater = LongOpenHashSet()
     }
 
     private val worlds = HashMap<UUID, WorldSessions>()
@@ -130,6 +135,31 @@ class ActiveCauldronRegistry(private val maxPerChunk: Int) {
      */
     fun cauldronsInChunk(world: UUID, chunk: PackedChunkPos): Int =
         countInChunk(world, chunk) + idleCountInChunk(world, chunk)
+
+    /**
+     * Marks a cauldron as holding rain water.
+     *
+     * The origin of the water lives in memory only: it is a property of the
+     * weather right now, so a restart forgets it and no file is written.
+     */
+    fun markRainwater(world: UUID, position: PackedBlockPos) {
+        worlds.getOrPut(world) { WorldSessions() }.rainwater.add(position.packed)
+    }
+
+    /**
+     * Drops the rain water mark of a cauldron.
+     */
+    fun clearRainwater(world: UUID, position: PackedBlockPos) {
+        worlds[world]?.rainwater?.remove(position.packed)
+    }
+
+    /**
+     * True when the cauldron is registered as holding rain water.
+     *
+     * The answer is one set lookup, so no block of the world is ever scanned.
+     */
+    fun isRainwater(world: UUID, position: PackedBlockPos): Boolean =
+        worlds[world]?.rainwater?.contains(position.packed) ?: false
 
     fun clear() {
         worlds.clear()

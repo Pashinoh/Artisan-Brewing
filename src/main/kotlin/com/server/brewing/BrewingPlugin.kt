@@ -3,9 +3,12 @@ package com.server.brewing
 import com.server.brewing.api.BrewData
 import com.server.brewing.api.BrewView
 import com.server.brewing.command.BrewCommand
+import com.server.brewing.config.IngredientMatcher
 import com.server.brewing.config.MessageConfig
 import com.server.brewing.config.PluginConfig
 import com.server.brewing.config.PotionEffectSpec
+import com.server.brewing.config.Preparation
+import com.server.brewing.config.PreparationRegistry
 import com.server.brewing.config.Recipe
 import com.server.brewing.config.RecipeRegistry
 import com.server.brewing.config.VesselIngredient
@@ -13,10 +16,13 @@ import com.server.brewing.config.VesselRegistry
 import com.server.brewing.engine.BeverageFactory
 import com.server.brewing.engine.BrewStation
 import com.server.brewing.engine.HeatSource
+import com.server.brewing.engine.TerroirSample
+import com.server.brewing.engine.TerroirTrait
 import com.server.brewing.listener.AromaInspectListener
 import com.server.brewing.listener.CauldronInteractListener
 import com.server.brewing.listener.CauldronProtectionListener
 import com.server.brewing.listener.SipConsumeListener
+import com.server.brewing.listener.TerroirListener
 import com.server.brewing.listener.VesselTransferListener
 import com.server.brewing.state.ActiveCauldronRegistry
 import com.server.brewing.state.BrewContext
@@ -28,15 +34,19 @@ import java.io.File
 import java.util.UUID
 import java.util.logging.Level
 import org.bukkit.Bukkit
-import org.bukkit.Material
 import org.bukkit.NamespacedKey
 import org.bukkit.World
 import org.bukkit.block.Block
 import org.bukkit.command.PluginCommand
 import org.bukkit.configuration.file.YamlConfiguration
+import org.bukkit.entity.Player
+import org.bukkit.inventory.CampfireRecipe
 import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.RecipeChoice
 import org.bukkit.inventory.ShapelessRecipe
+import org.bukkit.inventory.SmokingRecipe
+import org.bukkit.inventory.StonecuttingRecipe
+import org.bukkit.persistence.PersistentDataType
 import org.bukkit.plugin.java.JavaPlugin
 
 /**
@@ -53,6 +63,8 @@ open class BrewingPlugin : JavaPlugin() {
     private lateinit var vessels: VesselRegistry
     private lateinit var beverages: BeverageFactory
     private lateinit var visualTask: CauldronVisualTask
+    private lateinit var preparations: PreparationRegistry
+    private lateinit var matcher: IngredientMatcher
     private var sessions: ActiveCauldronRegistry? = null
     private var persistence: SessionPersistence? = null
 
@@ -61,11 +73,25 @@ open class BrewingPlugin : JavaPlugin() {
      */
     private val vesselRecipeKeys = mutableListOf<NamespacedKey>()
 
+    /**
+     * The crafting recipes of the preparations that are registered right now.
+     */
+    private val preparationRecipeKeys = mutableListOf<NamespacedKey>()
+
+    /**
+     * The flag that says a player already found the recipes of the plugin.
+     */
+    private val discoveryKey: NamespacedKey =
+        requireNotNull(NamespacedKey.fromString("artisanbrewing:recipes_discovered")) {
+            "invalid discovery key"
+        }
+
     override fun onEnable() {
         saveDefaultConfig()
         saveResourceIfMissing("messages.yml")
         saveResourceIfMissing("recipes.yml")
         saveResourceIfMissing("vessels.yml")
+        saveResourceIfMissing("preparations.yml")
 
         val loadedMessages = MessageConfig()
         val loadedRecipes = RecipeRegistry()
@@ -73,6 +99,8 @@ open class BrewingPlugin : JavaPlugin() {
         recipes = loadedRecipes
         beverages = BeverageFactory(loadedMessages)
         vessels = VesselRegistry(beverages)
+        preparations = PreparationRegistry()
+        matcher = IngredientMatcher(preparations)
         reload()
 
         sessions = ActiveCauldronRegistry(pluginConfig.maxActiveCauldronsPerChunk)
@@ -84,6 +112,7 @@ open class BrewingPlugin : JavaPlugin() {
         server.pluginManager.registerEvents(SipConsumeListener(this), this)
         server.pluginManager.registerEvents(VesselTransferListener(this), this)
         server.pluginManager.registerEvents(AromaInspectListener(this), this)
+        server.pluginManager.registerEvents(TerroirListener(this), this)
 
         val command: PluginCommand? = getCommand("brew")
         if (command != null) {
@@ -106,6 +135,7 @@ open class BrewingPlugin : JavaPlugin() {
 
     override fun onDisable() {
         removeVesselRecipes()
+        removePreparationRecipes()
         val registry = sessions
         val store = persistence
         if (registry != null && store != null) {
@@ -149,7 +179,7 @@ open class BrewingPlugin : JavaPlugin() {
         val z = record.z ?: return null
         val sessionState = record.state ?: return null
         val world = Bukkit.getWorld(worldId) ?: return null
-        val ingredients = record.ingredients.orEmpty().mapNotNull { name -> Material.matchMaterial(name) }
+        val ingredients = record.ingredients.orEmpty().mapNotNull { key -> IngredientMatcher.normalize(key) }
         val harvested = record.bottlesHarvested ?: 0
         if (world.isChunkLoaded(x shr 4, z shr 4) && !isRestorableBlock(world, x, y, z)) {
             return null
@@ -159,7 +189,14 @@ open class BrewingPlugin : JavaPlugin() {
             val recipe = recipes.byId(record.recipeId) ?: return null
             val heatName = record.heatSource ?: return null
             val heat = HeatSource.entries.firstOrNull { it.name == heatName } ?: return null
-            context.restoreBrewing(recipe, heat, ingredients, harvested, record.elapsedNanos ?: 0L)
+            context.restoreBrewing(
+                recipe,
+                heat,
+                ingredients,
+                harvested,
+                record.elapsedNanos ?: 0L,
+                sampleOf(record)
+            )
             return context
         }
         if (sessionState == BrewState.INFUSING.name) {
@@ -167,6 +204,17 @@ open class BrewingPlugin : JavaPlugin() {
             return context
         }
         return null
+    }
+
+    /**
+     * The environment of a persisted session.
+     *
+     * A session of the previous schema version carries no traits, so it is
+     * restored with an empty environment.
+     */
+    private fun sampleOf(record: SessionPersistence.PersistedSession): TerroirSample {
+        val traits = record.traits.orEmpty().mapNotNull { TerroirTrait.byName(it) }
+        return TerroirSample(traits.toSet())
     }
 
     /**
@@ -188,7 +236,8 @@ open class BrewingPlugin : JavaPlugin() {
     }
 
     /**
-     * Reloads `config.yml`, `messages.yml`, `recipes.yml`, and `vessels.yml`.
+     * Reloads `config.yml`, `messages.yml`, `recipes.yml`, `vessels.yml`, and
+     * `preparations.yml`.
      *
      * @return true if all files loaded successfully
      */
@@ -216,8 +265,16 @@ open class BrewingPlugin : JavaPlugin() {
         }
         registerVesselRecipes()
 
+        val preparationsYaml = readYaml("preparations.yml")
+        val preparationResult = preparations.load(preparationsYaml)
+        for (error in preparationResult.errors) {
+            logger.severe(error)
+        }
+        registerPreparationRecipes()
+
         warnUnknownEffectTypes()
-        return result.errors.isEmpty() && vesselResult.errors.isEmpty()
+        return result.errors.isEmpty() && vesselResult.errors.isEmpty() &&
+            preparationResult.errors.isEmpty()
     }
 
     /**
@@ -276,6 +333,52 @@ open class BrewingPlugin : JavaPlugin() {
     }
 
     /**
+     * Registers the vanilla recipe of every loaded preparation.
+     *
+     * A crushed ingredient is made at a crafting table or a stonecutter, a
+     * dried one at a campfire or a smoker. Every recipe carries the key
+     * `artisanbrewing:prep_*`, so it can be found in the recipe book of the
+     * player.
+     */
+    private fun registerPreparationRecipes() {
+        removePreparationRecipes()
+        for (preparation in preparations.all()) {
+            val result = preparations.resultOf(preparation)
+            for (station in preparation.stations) {
+                val key = NamespacedKey.fromString("artisanbrewing:prep_${preparation.tag}_${station.id}")
+                if (key == null) {
+                    logger.severe(
+                        "Preparation '${preparation.tag}' skipped: the recipe key is invalid."
+                    )
+                    continue
+                }
+                val recipe = when (station) {
+                    Preparation.Station.CRAFTING_TABLE ->
+                        ShapelessRecipe(key, result).also { it.addIngredient(preparation.material) }
+                    Preparation.Station.STONECUTTER ->
+                        StonecuttingRecipe(key, result, preparation.material)
+                    Preparation.Station.CAMPFIRE ->
+                        CampfireRecipe(key, result, preparation.material, 0.0f, DRYING_TICKS)
+                    Preparation.Station.SMOKER ->
+                        SmokingRecipe(key, result, preparation.material, 0.0f, DRYING_TICKS)
+                }
+                server.addRecipe(recipe)
+                preparationRecipeKeys.add(key)
+            }
+        }
+    }
+
+    /**
+     * Removes every preparation recipe that is registered right now.
+     */
+    private fun removePreparationRecipes() {
+        for (key in preparationRecipeKeys) {
+            server.removeRecipe(key)
+        }
+        preparationRecipeKeys.clear()
+    }
+
+    /**
      * One-line summary of the loaded state for the console log.
      */
     fun stateSummary(): String {
@@ -327,21 +430,45 @@ open class BrewingPlugin : JavaPlugin() {
     }
 
     /**
-     * Cauldron block key for a session, or null if the world/chunk is not loaded.
+     * The cauldron block of a session, or null if the world or the chunk is
+     * not loaded.
+     */
+    fun blockOf(context: BrewContext): Block? = blockAt(context.world, context.position)
+
+    /**
+     * The block of a position, or null if the world or the chunk is not loaded.
      *
      * Unloaded chunks should not trigger cancellation by sweep task because sessions
      * must persist until the chunk reloads.
      */
-    fun blockOf(context: BrewContext): Block? {
-        val world: World? = Bukkit.getWorld(context.world)
-        if (world == null) {
+    fun blockAt(world: UUID, position: PackedBlockPos): Block? {
+        val target: World? = Bukkit.getWorld(world)
+        if (target == null) {
             return null
         }
-        val position = context.position
-        if (!world.isChunkLoaded(position.x() shr 4, position.z() shr 4)) {
+        if (!target.isChunkLoaded(position.x() shr 4, position.z() shr 4)) {
             return null
         }
-        return world.getBlockAt(position.x(), position.y(), position.z())
+        return target.getBlockAt(position.x(), position.y(), position.z())
+    }
+
+    /**
+     * Discovers the recipes of the plugin in the recipe book of a player.
+     *
+     * The discovery runs once per player: the flag lives in the persistent data
+     * container of the player, so a second interaction discovers nothing again.
+     * No interface of the plugin is opened.
+     */
+    fun discoverRecipesOnce(player: Player) {
+        val container = player.persistentDataContainer
+        if (container.has(discoveryKey, PersistentDataType.BYTE)) {
+            return
+        }
+        container.set(discoveryKey, PersistentDataType.BYTE, 1.toByte())
+        val keys = vesselRecipeKeys + preparationRecipeKeys
+        if (keys.isNotEmpty()) {
+            player.discoverRecipes(keys)
+        }
     }
 
     fun pluginConfig(): PluginConfig = pluginConfig
@@ -351,6 +478,16 @@ open class BrewingPlugin : JavaPlugin() {
     fun recipes(): RecipeRegistry = recipes
 
     fun vessels(): VesselRegistry = vessels
+
+    /**
+     * The matcher that resolves an item into its ingredient key.
+     */
+    fun matcher(): IngredientMatcher = matcher
+
+    /**
+     * The preparations that are loaded right now.
+     */
+    fun preparations(): PreparationRegistry = preparations
 
     /**
      * The view of the brew an item carries, or null when it carries none.
@@ -398,6 +535,9 @@ open class BrewingPlugin : JavaPlugin() {
          * shows loading, not full behavior). Releases above this show a warning.
          */
         const val HIGHEST_TESTED_VERSION = "26.3"
+
+        /** The ticks a dried preparation needs in a campfire or a smoker. */
+        const val DRYING_TICKS = 100
 
         @JvmStatic
         internal fun detectUntestedVersion(version: String?): String? {

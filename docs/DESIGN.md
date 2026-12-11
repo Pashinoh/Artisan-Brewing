@@ -1,6 +1,6 @@
 # Artisan Brewing — Design & Technical Specification
 
-**Status:** v0.8.5 *Sips, Scents & Vessels* — the unit suite and the smoke test on Paper 26.1.2 / 26.2 / 26.3 pass
+**Status:** v0.9.0 *Terroir & Mortar* — the unit suite and the smoke test on Paper 26.1.2 / 26.2 / 26.3 pass
 **Baseline:** PaperMC 26.1+ (`api-version: '26.1'`), Java 25, Kotlin 2.4.21, Gradle 9.9.3
 **Contract:** `openspec/specs/` is the **sole normative source**. `docs/DESIGN.md` and `docs/ROADMAP.md` are narrative and never override it; when they disagree, the spec wins.
 
@@ -99,11 +99,43 @@ The status word never spoils the recipe. A raw brew shows `hud.simmering` with t
 
 Every sound volume, sound pitch, particle offset, particle count, and cadence lives in the pure `SensoryCues` object, so the feel of the machine is tuned in one file and testable without a server. In a chunk with more than six cauldrons the surface particle count drops from four to one, and idle cauldrons bubble every 40 ticks instead of 20 and stay silent.
 
-### 2.5 Harvesting and the item
+### 2.5 Terroir: the environment of a brew
+
+The traits are sampled **once**, when the recipe locks and the session enters `BREWING`, and frozen for the whole session. The sample is stored in the session and copied into the `ext.env` entry of every bottle. No trait ever promotes a tier: a `WEAK` brew stays between 40 and 69, an `ARTISAN` brew between 70 and 100, and no modifier changes the tier itself.
+
+| Trait | Condition | Effect | Cap |
+| --- | --- | --- | --- |
+| `NETHER` | world environment is `NETHER` | speed ×1.25, window ×0.75 | score +3 and potency +0.15, only for `ARTISAN`; duration never exceeds ×1.40 |
+| `RAINWATER` | the cauldron holds rain water | window ×1.25 | with `HIGH_ALTITUDE`, window ×1.35 |
+| `HIGH_ALTITUDE` | cauldron at or above `terroir.high-altitude-y` (200) | window ×1.25 | with `RAINWATER`, window ×1.35 |
+| `FULL_MOON` | the day count of the world is a multiple of eight | score +3 | with `THUNDERSTORM`, score +5 |
+| `THUNDERSTORM` | the world has an active thunderstorm | score +3 | with `FULL_MOON`, score +5 |
+
+The two timing traits (`RAINWATER` and `HIGH_ALTITUDE`) together cap the window multiplier at ×1.35. The two quality traits (`FULL_MOON` and `THUNDERSTORM`) together cap the score bonus at +5. Only `NETHER` adds a potency bonus, and it is capped at ×1.40 total duration multiplier.
+
+On lock, the system answers with two particles per active trait, three when exactly one trait is active, never more than nine in total, spread by an offset of 0.18. The trait particles are: `SOUL_FIRE_FLAME` for `NETHER`, `FALLING_WATER` for `RAINWATER`, `SNOWFLAKE` for `HIGH_ALTITUDE`, `END_ROD` for `FULL_MOON`, and `ELECTRIC_SPARK` for `THUNDERSTORM`. The finished bottle lore names the traits in one qualitative line without a number. `/brew info` prints every field of `ext.env` for debugging.
+
+### 2.6 Rain water provenance
+
+A cauldron filled by `NATURAL_FILL` during a storm, with open sky above it, is marked as rain water. The mark lives in memory only: a per-world `LongOpenHashSet` of packed block positions inside `ActiveCauldronRegistry`; no new file is written to disk.
+
+When the cauldron empties, breaks, or receives water from a bucket or bottle, the rain water mark ends. A vessel that scoops from a rain water cauldron carries `ext.water_origin` with value `rainwater`; plain water carries no origin entry. Rain water stays rain water only when it meets rain water: an empty vessel takes the origin of the water that arrives, plain water mixed into rain water drops the origin, and a vessel poured back into a cauldron gives the origin back to the cauldron.
+
+### 2.7 Preparations
+
+`preparations.yml` declares, for every preparation, the base material, the kind (`crushed` or `dried`), the station that produces it, the persistent data tag the result carries, and its optional `item_model`.
+
+A `crushed` preparation is produced at a shapeless recipe in a Crafting Table and by a stonecutting recipe at the Stonecutter. A `dried` preparation is produced at a smoking recipe with 100 ticks cooking time in a Campfire or Smoker. The shipped preparations are `WHEAT:crushed` (tag `wheat_crushed`) and `APPLE:dried` (tag `apple_dried`).
+
+One matcher resolves every item: the ingredient key of a raw item is its material (`WHEAT`), the key of a prepared item is the material and its kind separated by a colon (`WHEAT:crushed`). An item with an unknown preparation tag is not an ingredient at all. The recipe keys are `artisanbrewing:prep_<tag>_<station>`. The shipped preparation recipe is `crushed_honey_tea` (WHEAT:crushed + HONEY_BOTTLE).
+
+On the first interaction with a valid brewing station (a `CAULDRON` with water level ≥ 1 over a lit heat source: `CAMPFIRE`, `SOUL_CAMPFIRE`, or `MAGMA_BLOCK`), the plugin discovers all recipes with keys `artisanbrewing:prep_*` and `artisanbrewing:vessel_*` in the vanilla recipe book, once per player. The flag lives in the player persistent data container. No plugin interface is opened.
+
+### 2.8 Harvesting and the item
 
 `GLASS_BOTTLE` on a `BREWING` or `RUINED` session gives one bottle and consumes the glass, but it removes **one water level**: a full cauldron yields up to three bottles from one batch, and the extraction clock keeps running between them. Harvesting on `INFUSING` is rejected without consuming the bottle — the bottle only taps the glass (`BLOCK_GLASS_HIT`, volume `0.4`, pitch `0.7`).
 
-The lore of a finished bottle tells the story in five lines: the recipe flavour text in italic gray, a blank line, one merged line with the tier name, the score, and the precision bonus, the heat source in title case, and the brewer. The statistic lines carry no italic decoration and **no lore line carries a second count**. `<score>` is a tag MiniMessage knows on its own, so `MessageConfig` lists it as a reserved placeholder and resolves it with `Placeholder.unparsed`.
+The lore of a finished bottle tells the story in six lines: the recipe flavour text in italic gray, a blank line, one merged line with the tier name, the score, and the precision bonus, the heat source in title case, the terroir traits line (when active), and the brewer. The statistic lines carry no italic decoration and **no lore line carries a second count**. `<score>` is a tag MiniMessage knows on its own, so `MessageConfig` lists it as a reserved placeholder and resolves it with `Placeholder.unparsed`.
 
 Potion effects are built with the explicit visibility flags `ambient = false`, `particles = true`, `icon = true`, so the inventory shows the dark-gray potion border instead of the beacon style one, the status icon appears in the top right of the screen, and the swirl particles blend with the effects of any other active potion. The flags are set explicitly because the three argument constructor of Paper 26.1 assumes an ambient effect.
 
@@ -117,7 +149,7 @@ An empty vessel is a plain glass bottle with no effect at all: it never carries 
 
 An empty `BUCKET` on an active session cancels **and clears** the batch in one click: the cauldron becomes `Material.CAULDRON` and the bucket stays **empty**, because infused brew water cannot be reclaimed as clean water. A `WATER_BUCKET` cannot refill a station that carries a session.
 
-### 2.6 Transfers and vessels
+### 2.9 Transfers and vessels
 
 Vessel transfer is handled by `VesselTransferListener` at the lowest priority, ignoring cancelled events and cancelling what it answers. The rule is symmetric: the hand that holds the vessel is the vessel hand and the other hand is the bottle hand, whichever hand that is, so a bottle in the main hand is poured into the vessel in the off hand and a vessel in the off hand is decanted into the bottle in the main hand.
 
@@ -131,7 +163,7 @@ Vessel transfer is handled by `VesselTransferListener` at the lowest priority, i
 
 The brewing station never sees a vessel as an ingredient — it refuses a vessel with an Action Bar hint that tells the player to bottle the brew first — no liquid moves through a crafting grid, and the brewing station still yields one bottle per cauldron water level.
 
-### 2.7 Aroma inspection
+### 2.10 Aroma inspection
 
 Right-clicking an `ITEM_FRAME` or `GLOW_ITEM_FRAME` that holds a brewed drink shows six `Particle.DUST` motes and three `Particle.EFFECT` wisps 0.35 blocks in front of the frame with a spread of 0.12 and shows a hint on the Action Bar. The inspection is visual only: it plays no sound. The recipe is found without regard to case, and an unknown recipe answers with a readable name and the warm amber color `#D9822B`. The hint is shown even when the messages file of the server is older or empties the key.
 
@@ -141,7 +173,7 @@ The built-in fallback ensures the aroma hint is shown even when the server's mes
 
 The handler returns without cancelling when the action is not `ROTATE`, when the player sneaks, when the item carries no brewing payload, or when the payload has no recipe id (an empty custom vessel and a non-brew item stay untouched). Otherwise the rotation is cancelled (`event.isCancelled = true`), so the frame never turns while it shows a brew. There is no `PlayerInteractEntityEvent` or `PlayerInteractAtEntityEvent` handler, and the listener never scans the world. The handler runs at `EventPriority.LOWEST` with `ignoreCancelled = true`.
 
-### 2.8 Public API
+### 2.11 Public API
 
 The package `com.server.brewing.api` provides two interfaces:
 
@@ -149,9 +181,9 @@ The package `com.server.brewing.api` provides two interfaces:
 
 **`BrewSippedEvent`**: published whenever a player consumes a sip, carrying the view of the brew and the player.
 
-### 2.9 Persistence and events
+### 2.12 Persistence and events
 
-On `onDisable()` the plugin writes the active `INFUSING` and `BREWING` sessions to `plugins/ArtisanBrewing/active-sessions.json` (schema `v: 1`), recording the world UUID, the block coordinates, the state, the recipe ID, the heat source, the collected ingredients, the number of bottles already drawn, and `elapsed_nanos`. On `onEnable()` the file is read and **deleted immediately** — consume-on-load, so a crash can never restore the same batch twice — and the lock timestamp is rebuilt as `System.nanoTime() - elapsed_nanos`, so the extraction clock pauses while the server is down. A session whose world or recipe no longer exists is dropped; a session in an unloaded chunk is validated lazily when that chunk loads.
+On `onDisable()` the plugin writes the active `INFUSING` and `BREWING` sessions to `plugins/ArtisanBrewing/active-sessions.json` (schema `v: 2`), recording the world UUID, the block coordinates, the state, the recipe ID, the heat source, the collected ingredients, the number of bottles already drawn, `elapsed_nanos`, and the sampled environmental traits. On `onEnable()` the file is read and **deleted immediately** — consume-on-load, so a crash can never restore the same batch twice — and the lock timestamp is rebuilt as `System.nanoTime() - elapsed_nanos`, so the extraction clock pauses while the server is down. A session whose world or recipe no longer exists is dropped; a session in an unloaded chunk is validated lazily when that chunk loads.
 
 The lifecycle publishes `BrewLockedEvent`, `BrewRuinedEvent`, and `BrewHarvestedEvent` from the same call sites that mutate the session, so a listener can never observe a state the session itself does not have.
 
@@ -226,6 +258,28 @@ A water vessel carries no brew at all: the recipe, the quality, and the heat sou
 }
 ```
 
+The `ext` object gains `water_origin` for vessels holding rain water, and `env` for the sampled environment. The `env` entry has the shape:
+
+```jsonc
+{
+  "traits": ["NETHER", "FULL_MOON"],
+  "speed_multiplier": 1.25,
+  "window_multiplier": 0.75,
+  "score_bonus": 3,
+  "potency_bonus": 0.15
+}
+```
+
+The `score_bonus` of the entry counts the quality traits only (`FULL_MOON`, `THUNDERSTORM`), while the three points of the Nether are added to the score of an artisan brew at harvest time.
+
+A brewed bottle that carries traits records `ext.env`; a plain bottle of clean water records no payload at all, while a vessel records `ext.is_water: true` and `ext.water_origin: "rainwater"` when its water came from a rain cauldron.
+
+### 3.5 Ingredient keys
+
+The ingredient matcher resolves the key of a raw item to its material (`WHEAT`), and the key of a prepared item to material and kind (`WHEAT:crushed`). The shipped matcher entries are `WHEAT:crushed` (tag `wheat_crushed`) and `APPLE:dried` (tag `apple_dried`).
+
+Tests live in `src/test/kotlin/` mirroring the same package layout and cover only the pure domain: the extraction curve and tiers, recipe matching and the ingredient pool, the spoiled state, the station geometry and scald rules, the payload schema, session persistence, and the packed coordinates.
+
 ## 4. Package layout
 
 ```text
@@ -233,27 +287,26 @@ src/main/kotlin/com/server/brewing/
 ├── BrewingPlugin.kt          // lifecycle, wiring, reload, session restore, version warning
 ├── api/                      // BrewData, BrewSippedEvent
 ├── command/BrewCommand.kt    // /brew reload, /brew give, /brew info (permission brewing.admin)
-├── config/                   // BrewPayload, MessageConfig, PluginConfig, PotionEffectSpec, PortionState, Recipe, RecipeRegistry, VesselIngredient, VesselPreset, VesselRegistry
+├── config/                   // BrewPayload, MessageConfig, PluginConfig, PotionEffectSpec, PortionState, Recipe, RecipeRegistry, VesselIngredient, VesselPreset, VesselRegistry, IngredientMatcher, Preparation, PreparationRegistry
 ├── event/                    // BrewLockedEvent, BrewRuinedEvent, BrewHarvestedEvent
 ├── state/                    // ActiveCauldronRegistry, BrewContext, BrewState, PackedBlockPos, PackedChunkPos, SessionPersistence
-├── engine/                   // BeverageFactory, BrewStation, ExtractionEngine, HeatSource, QualityTier, SensoryCues, SipEngine
-├── listener/                 // CauldronInteractListener, CauldronProtectionListener, SipConsumeListener, VesselTransferListener, AromaInspectListener
+├── engine/                   // BeverageFactory, BrewStation, ExtractionEngine, HeatSource, QualityTier, SensoryCues, SipEngine, Terroir
+├── listener/                 // CauldronInteractListener, CauldronProtectionListener, SipConsumeListener, VesselTransferListener, AromaInspectListener, TerroirListener
 └── task/                     // CauldronVisualTask, HudPriorityLock
 ```
-
-Tests live in `src/test/kotlin/` mirroring the same package layout and cover only the pure domain: the extraction curve and tiers, recipe matching and the ingredient pool, the spoiled state, the station geometry and scald rules, the payload schema, session persistence, and the packed coordinates.
 
 ## 5. Resources & configuration
 
 | File | Content |
 | :--- | :--- |
 | `plugin.yml` | `main: com.server.brewing.BrewingPlugin`, `version` injected from the Gradle project version, `api-version: '26.1'`, `license: GPL-3.0`, `libraries:` (Kotlin standard library, resolved by the server), command `/brew` with the subcommands `reload`, `give`, and `info`, permission `brewing.admin` |
-| `config.yml` | `visual-task-interval-ticks: 10`, `max-active-cauldrons-per-chunk: 16`, `visual-radius-blocks: 24`, `min-steep-ratio: 0.5`, `high-precision-threshold: 95`, `high-precision-duration-multiplier: 1.25`, `heat-multipliers`, `heat-window-multipliers` |
+| `config.yml` | `visual-task-interval-ticks: 10`, `max-active-cauldrons-per-chunk: 16`, `visual-radius-blocks: 24`, `min-steep-ratio: 0.5`, `high-precision-threshold: 95`, `high-precision-duration-multiplier: 1.25`, `heat-multipliers`, `heat-window-multipliers`, `terroir.high-altitude-y` |
 | `recipes.yml` | recipe list: `id`, `display_name`, `ingredients` (2–3), `ideal_time_seconds`, `window_seconds`, `color_hex`, `lore`, `effects`, optional `item_model` / `custom_model_data`; six starter presets are shipped, two- and three-ingredient sequences with ideal times from 45 to 120 seconds |
+| `preparations.yml` | prepared ingredients: material, kind (`crushed` or `dried`), stations, tag, optional `item_model`; two shipped preparations: `WHEAT:crushed` (tag `wheat_crushed`) at crafting table and stonecutter, `APPLE:dried` (tag `apple_dried`) at campfire and smoker; recipes `artisanbrewing:prep_<tag>_<station>` and `artisanbrewing:vessel_<id>` are discovered in the recipe book |
 | `vessels.yml` | vessel presets with id, display_name, max_sips, sips_per_bottle, ingredients (a material or `vessel:<id>`), optional item_model / custom_model_data; two shipped presets: `carafe` and `travelers_flask` |
 | `messages.yml` | all MiniMessage in five sections: `hud.*` (status words), `feedback.*` (the twelve refusals, six of them about a vessel), `command.*` (the answers of `/brew reload`, `/brew give`, and `/brew info`), `item.*` (beverage name, water name, and lore), `aroma.*` (the aroma hint) |
 
-`/brew reload` reloads `config.yml`, `messages.yml`, `recipes.yml`, and `vessels.yml` without a restart; bad recipes are skipped and logged.
+`/brew reload` reloads `config.yml`, `messages.yml`, `recipes.yml`, `preparations.yml`, and `vessels.yml` without a restart; bad recipes are skipped and logged.
 
 `/brew give <recipe> <tier> [player]` hands out a bottle of a loaded recipe. The recipe id is matched case-insensitively, the tier is one of `WEAK`, `ARTISAN`, or `BURNT` (`RAW` cannot be harvested and is refused), and the target defaults to the sender when a player runs it and must be named when the console runs it. The bottle is built by `BeverageFactory` with the campfire heat source and a representative score, so it carries the same `brewing:payload` version 1, the same five lore lines, and the same potion flags as a bottle taken from a cauldron. It goes into the inventory of the target, or drops at their feet when the inventory is full.
 
@@ -319,7 +372,7 @@ Verified from Paper 26.1 vanilla bytecode that the "cauldron **on top of** a hea
 ### A.4 Release policy
 
 - The plugin release version has one source of truth: `version` in `build.gradle.kts`. `processResources` injects it into `plugin.yml`, and the runtime reads it back from the plugin meta (`PluginMeta#getVersion`, not the deprecated `PluginDescriptionFile#getVersion`). The jar is built as `artisan-brewing-<version>.jar`.
-- The data schemas are versioned separately and stay at the integer `1`: the `brewing:payload` item data and the `active-sessions.json` file. A release never changes a data version without a migration.
+- The data schemas are versioned separately: the `brewing:payload` item data stays at schema version `1`, and the `active-sessions.json` file moves to schema version `2`. A release never changes a data version without a migration.
 - Releases 26.1–26.3 are supported and are in the automatic smoke test (plugin loading).
 - `HIGHEST_TESTED_VERSION = "26.3"`: a newer server stays active but logs a warning naming the server version and the bound.
 - Releases 26.4+ are policy only — the plugin still tries to load, but behaviour is not guaranteed.

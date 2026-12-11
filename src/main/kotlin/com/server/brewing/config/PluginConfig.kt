@@ -16,7 +16,8 @@ data class PluginConfig(
     val heatWindowMultipliers: Map<HeatSource, Double>,
     val minSteepRatio: Double,
     val highPrecisionThreshold: Int,
-    val highPrecisionDurationMultiplier: Double
+    val highPrecisionDurationMultiplier: Double,
+    val highAltitudeY: Int
 ) {
 
     companion object {
@@ -26,6 +27,7 @@ data class PluginConfig(
         const val DEFAULT_MIN_STEEP_RATIO = 0.5
         const val DEFAULT_HIGH_PRECISION_THRESHOLD = 95
         const val DEFAULT_HIGH_PRECISION_DURATION_MULTIPLIER = 1.25
+        const val DEFAULT_HIGH_ALTITUDE_Y = 200
 
         @JvmStatic
         fun load(config: FileConfiguration): PluginConfig {
@@ -60,7 +62,8 @@ data class PluginConfig(
                 config.getDouble(
                     "high-precision-duration-multiplier",
                     DEFAULT_HIGH_PRECISION_DURATION_MULTIPLIER
-                ).coerceAtLeast(1.0)
+                ).coerceAtLeast(1.0),
+                config.getInt("terroir.high-altitude-y", DEFAULT_HIGH_ALTITUDE_Y)
             )
         }
     }

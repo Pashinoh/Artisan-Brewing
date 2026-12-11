@@ -151,6 +151,58 @@ object SensoryCues {
     /** Spread of the motes around the point in front of the frame. */
     const val AROMA_SPREAD = 0.12
 
+    /** Particles of one trait when several traits answer together. */
+    const val TERROIR_PARTICLES_PER_TRAIT = 2
+
+    /** Particles of the one trait that answers alone. */
+    const val TERROIR_PARTICLES_SINGLE = 3
+
+    /** The most particles the answer of the traits ever shows. */
+    const val TERROIR_PARTICLE_MAX = 9
+
+    /** Spread of the particles that answer the traits. */
+    const val TERROIR_SPREAD = 0.18
+
+    /**
+     * The particles of one trait of the answer.
+     *
+     * @param trait trait that answers
+     * @param count particles of the type of that trait
+     */
+    data class TraitBurst(val trait: TerroirTrait, val count: Int)
+
+    /**
+     * The particles that answer a set of traits.
+     *
+     * Two particles of the type of every trait answer a brew with several
+     * traits, three answer a brew with a single trait, and the answer never
+     * shows more than nine particles in total.
+     *
+     * @param traits traits that were sampled at the lock
+     */
+    @JvmStatic
+    fun terroirBurst(traits: Collection<TerroirTrait>): List<TraitBurst> {
+        if (traits.isEmpty()) {
+            return emptyList()
+        }
+        val perTrait = if (traits.size == 1) {
+            TERROIR_PARTICLES_SINGLE
+        } else {
+            TERROIR_PARTICLES_PER_TRAIT
+        }
+        val bursts = mutableListOf<TraitBurst>()
+        var remaining = TERROIR_PARTICLE_MAX
+        for (trait in traits.sortedBy { it.ordinal }) {
+            if (remaining <= 0) {
+                break
+            }
+            val count = minOf(perTrait, remaining)
+            bursts.add(TraitBurst(trait, count))
+            remaining -= count
+        }
+        return bursts
+    }
+
     /**
      * Time between two answers of the same player, in nanoseconds.
      *

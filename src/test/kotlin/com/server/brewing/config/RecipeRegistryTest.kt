@@ -1,7 +1,6 @@
 package com.server.brewing.config
 
 import com.server.brewing.config.RecipeRegistry.Match
-import org.bukkit.Material
 import org.bukkit.configuration.file.YamlConfiguration
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -217,10 +216,10 @@ class RecipeRegistryTest {
         assertEquals(2, result.recipes.size)
         assertEquals(
             setOf(
-                Material.HONEY_BOTTLE,
-                Material.SWEET_BERRIES,
-                Material.NETHER_WART,
-                Material.GLOWSTONE_DUST
+                "HONEY_BOTTLE",
+                "SWEET_BERRIES",
+                "NETHER_WART",
+                "GLOWSTONE_DUST"
             ),
             registry.globalIngredientPool
         )
@@ -278,8 +277,8 @@ class RecipeRegistryTest {
             )
         )
 
-        assertFalse(registry.globalIngredientPool.contains(Material.GLOW_BERRIES))
-        assertTrue(registry.globalIngredientPool.contains(Material.NETHER_WART))
+        assertFalse(registry.globalIngredientPool.contains("GLOW_BERRIES"))
+        assertTrue(registry.globalIngredientPool.contains("NETHER_WART"))
     }
 
     @Test
@@ -303,10 +302,10 @@ class RecipeRegistryTest {
             )
         )
 
-        assertTrue(registry.isIngredient(Material.HONEY_BOTTLE))
-        assertTrue(registry.isIngredient(Material.SWEET_BERRIES))
-        assertTrue(registry.isIngredient(Material.NETHER_WART))
-        assertTrue(registry.isIngredient(Material.GLOWSTONE_DUST))
+        assertTrue(registry.isIngredient("HONEY_BOTTLE"))
+        assertTrue(registry.isIngredient("SWEET_BERRIES"))
+        assertTrue(registry.isIngredient("NETHER_WART"))
+        assertTrue(registry.isIngredient("GLOWSTONE_DUST"))
     }
 
     @Test
@@ -325,8 +324,8 @@ class RecipeRegistryTest {
             )
         )
 
-        assertFalse(registry.isIngredient(Material.DIRT))
-        assertFalse(registry.isIngredient(Material.NETHER_WART))
+        assertFalse(registry.isIngredient("DIRT"))
+        assertFalse(registry.isIngredient("NETHER_WART"))
     }
 
     @Test
@@ -345,10 +344,10 @@ class RecipeRegistryTest {
             )
         )
 
-        val resultEmpty = registry.evaluate(emptyList(), Material.DIRT)
+        val resultEmpty = registry.evaluate(emptyList(), "DIRT")
         assertEquals(Match.NOT_INGREDIENT, resultEmpty.match)
 
-        val resultPartial = registry.evaluate(listOf(Material.HONEY_BOTTLE), Material.DIRT)
+        val resultPartial = registry.evaluate(listOf("HONEY_BOTTLE"), "DIRT")
         assertEquals(Match.NOT_INGREDIENT, resultPartial.match)
     }
 
@@ -368,8 +367,8 @@ class RecipeRegistryTest {
             )
         )
 
-        assertTrue(registry.isValidPrefix(listOf(Material.HONEY_BOTTLE)))
-        assertTrue(registry.isValidPrefix(listOf(Material.HONEY_BOTTLE, Material.SWEET_BERRIES)))
+        assertTrue(registry.isValidPrefix(listOf("HONEY_BOTTLE")))
+        assertTrue(registry.isValidPrefix(listOf("HONEY_BOTTLE", "SWEET_BERRIES")))
     }
 
     @Test
@@ -388,7 +387,7 @@ class RecipeRegistryTest {
             )
         )
 
-        assertTrue(registry.isValidPrefix(listOf(Material.HONEY_BOTTLE, Material.SWEET_BERRIES)))
+        assertTrue(registry.isValidPrefix(listOf("HONEY_BOTTLE", "SWEET_BERRIES")))
     }
 
     @Test
@@ -407,8 +406,8 @@ class RecipeRegistryTest {
             )
         )
 
-        assertFalse(registry.isValidPrefix(listOf(Material.NETHER_WART)))
-        assertFalse(registry.isValidPrefix(listOf(Material.SWEET_BERRIES)))
+        assertFalse(registry.isValidPrefix(listOf("NETHER_WART")))
+        assertFalse(registry.isValidPrefix(listOf("SWEET_BERRIES")))
     }
 
     @Test
@@ -427,11 +426,11 @@ class RecipeRegistryTest {
             )
         )
 
-        val collected = mutableListOf(Material.HONEY_BOTTLE)
-        registry.isValidPrefix(collected + Material.NETHER_WART)
+        val collected = mutableListOf("HONEY_BOTTLE")
+        registry.isValidPrefix(collected + "NETHER_WART")
 
-        assertEquals(listOf(Material.HONEY_BOTTLE), collected)
-        assertEquals(Match.COMPLETE, registry.evaluate(collected, Material.SWEET_BERRIES).match)
+        assertEquals(listOf("HONEY_BOTTLE"), collected)
+        assertEquals(Match.COMPLETE, registry.evaluate(collected, "SWEET_BERRIES").match)
     }
 
     @Test
@@ -451,6 +450,82 @@ class RecipeRegistryTest {
         )
 
         assertTrue(registry.isValidPrefix(emptyList()))
+    }
+
+    @Test
+    fun aRawAndAPreparedVariantOfOneMaterialLoadTogether() {
+        val registry = RecipeRegistry()
+        val result = registry.load(
+            yaml(
+                """
+                recipes:
+                  - id: raw
+                    ingredients: [WHEAT, HONEY_BOTTLE]
+                    ideal_time_seconds: 60
+                    window_seconds: 15
+                    color_hex: "#E0A33C"
+                  - id: prepared
+                    ingredients: [WHEAT:crushed, HONEY_BOTTLE]
+                    ideal_time_seconds: 60
+                    window_seconds: 15
+                    color_hex: "#E0A33C"
+                """.trimIndent()
+            )
+        )
+
+        assertTrue(result.errors.isEmpty()) { "error: ${result.errors}" }
+        assertEquals(2, result.recipes.size)
+        assertTrue(registry.globalIngredientPool.contains("WHEAT"))
+        assertTrue(registry.globalIngredientPool.contains("WHEAT:crushed"))
+    }
+
+    @Test
+    fun aTruePrefixOfFullKeysIsStillRejected() {
+        val registry = RecipeRegistry()
+        val result = registry.load(
+            yaml(
+                """
+                recipes:
+                  - id: tea
+                    ingredients: [WHEAT:crushed, HONEY_BOTTLE]
+                    ideal_time_seconds: 60
+                    window_seconds: 15
+                    color_hex: "#E0A33C"
+                  - id: herbal_tea
+                    ingredients: [WHEAT:crushed, HONEY_BOTTLE, SWEET_BERRIES]
+                    ideal_time_seconds: 90
+                    window_seconds: 20
+                    color_hex: "#8E7CC3"
+                """.trimIndent()
+            )
+        )
+
+        assertEquals(0, result.recipes.size)
+        assertEquals(1, result.errors.size)
+        val error = result.errors[0]
+        assertTrue(error.contains("tea"), error)
+        assertTrue(error.contains("herbal_tea"), error)
+    }
+
+    @Test
+    fun anUnknownPreparationKindIsRejected() {
+        val registry = RecipeRegistry()
+        val result = registry.load(
+            yaml(
+                """
+                recipes:
+                  - id: tea
+                    ingredients: [WHEAT:burnt, HONEY_BOTTLE]
+                    ideal_time_seconds: 60
+                    window_seconds: 15
+                    color_hex: "#E0A33C"
+                """.trimIndent()
+            )
+        )
+
+        assertEquals(0, result.recipes.size)
+        assertEquals(1, result.errors.size)
+        assertTrue(result.errors[0].contains("WHEAT:burnt"), result.errors[0])
     }
 
     @Test

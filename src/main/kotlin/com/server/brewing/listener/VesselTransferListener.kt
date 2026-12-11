@@ -8,6 +8,7 @@ import com.server.brewing.engine.BrewStation
 import com.server.brewing.engine.QualityTier
 import com.server.brewing.engine.SensoryCues
 import com.server.brewing.engine.SipEngine
+import com.server.brewing.state.PackedBlockPos
 import org.bukkit.FluidCollisionMode
 import org.bukkit.Material
 import org.bukkit.Sound
@@ -355,6 +356,10 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
 
     /**
      * Takes one pip of water out of an idle cauldron.
+     *
+     * The origin of the water follows the vessel: a pip scooped from a rain
+     * water cauldron makes an empty vessel rain water, but a pip of plain
+     * water that joins rain water ends the rain water.
      */
     private fun scoopFromCauldron(
         player: Player,
@@ -367,8 +372,14 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
         val portion = plugin.beverages()
             .portionOf(vesselItem, plugin.vessels().capacities())
             ?: return
+        val cauldronRain = plugin.sessions().isRainwater(cauldron.world.uid, PackedBlockPos.of(cauldron))
+        val rainwater = mixedRainwater(portion.sipsLeft > 0, holdsRainwater(vesselItem), cauldronRain)
         setCauldronLevel(cauldron, BrewStation.waterLevel(cauldron) - 1)
-        setItem(player, vesselInMain, plugin.beverages().createWaterVessel(preset, portion.sipsLeft + 1))
+        setItem(
+            player,
+            vesselInMain,
+            plugin.beverages().createWaterVessel(preset, portion.sipsLeft + 1, rainwater)
+        )
         player.playSound(
             player.location,
             Sound.ITEM_BOTTLE_FILL,
@@ -380,6 +391,10 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
 
     /**
      * Pours one pip of water from the vessel back into a cauldron.
+     *
+     * The cauldron takes the origin of the water with it, so a rain water
+     * vessel fills a rain water cauldron. A vessel of plain water ends the
+     * rain water of the cauldron it joins.
      */
     private fun refillCauldron(
         player: Player,
@@ -392,12 +407,21 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
         val portion = plugin.beverages()
             .portionOf(vesselItem, plugin.vessels().capacities())
             ?: return
+        val vesselRain = holdsRainwater(vesselItem)
+        val cauldronRain = plugin.sessions().isRainwater(cauldron.world.uid, PackedBlockPos.of(cauldron))
+        val level = BrewStation.waterLevel(cauldron)
+        val rainwater = mixedRainwater(level > 0, cauldronRain, vesselRain)
         val left = portion.sipsLeft - 1
-        setCauldronLevel(cauldron, BrewStation.waterLevel(cauldron) + 1)
+        setCauldronLevel(cauldron, level + 1)
+        if (rainwater) {
+            plugin.sessions().markRainwater(cauldron.world.uid, PackedBlockPos.of(cauldron))
+        } else {
+            plugin.sessions().clearRainwater(cauldron.world.uid, PackedBlockPos.of(cauldron))
+        }
         val item = if (left <= 0) {
             plugin.vessels().createEmptyVessel(preset)
         } else {
-            plugin.beverages().createWaterVessel(preset, left)
+            plugin.beverages().createWaterVessel(preset, left, vesselRain)
         }
         setItem(player, vesselInMain, item)
         player.playSound(
@@ -408,6 +432,29 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
         )
         deny(event)
     }
+
+    /**
+     * The origin of the water after two waters meet.
+     *
+     * Rain water stays rain water only when both waters are rain water: a mix
+     * with plain water drops the origin. An empty container takes the origin
+     * of the water that arrives.
+     *
+     * @param targetHasWater true when the container already holds water
+     * @param targetRain     true when the water of the container is rain water
+     * @param sourceRain     true when the water that arrives is rain water
+     */
+    private fun mixedRainwater(
+        targetHasWater: Boolean,
+        targetRain: Boolean,
+        sourceRain: Boolean
+    ): Boolean = if (!targetHasWater) sourceRain else targetRain && sourceRain
+
+    /**
+     * True when the item carries rain water.
+     */
+    private fun holdsRainwater(item: ItemStack): Boolean =
+        plugin.beverages().payloadOf(item)?.isRainwater() == true
 
     /**
      * Sets the water level of a cauldron.
@@ -443,9 +490,10 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
         val recipe = plugin.recipes().byId(vesselPayload.recipeId)
         // The bottle leaves as a full dose: a decant never cuts the power.
         val bottlePortion = PortionState(null, 1, 1, portion.baseDurationTicks)
+        val rainwater = vesselPayload.isRainwater()
         val bottle = if (portion.isWater) {
-            // Clean water leaves as a plain water bottle.
-            plugin.beverages().createWaterBottle()
+            // Clean water leaves as a plain water bottle that keeps its origin.
+            plugin.beverages().createWaterBottle(rainwater)
         } else {
             plugin.beverages().createDrink(
                 vesselPayload,
@@ -459,7 +507,7 @@ class VesselTransferListener(private val plugin: BrewingPlugin) : Listener {
             // The vessel is empty again, so it becomes the empty vessel.
             plugin.vessels().createEmptyVessel(preset)
         } else if (portion.isWater) {
-            plugin.beverages().createWaterVessel(preset, decant.vesselSipsLeft)
+            plugin.beverages().createWaterVessel(preset, decant.vesselSipsLeft, rainwater)
         } else {
             plugin.beverages().createDrink(
                 vesselPayload,

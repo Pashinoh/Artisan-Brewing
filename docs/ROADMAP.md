@@ -67,20 +67,21 @@ A bottle becomes a portion, a portion can be smelled, and the vessel decides the
   test on Paper 26.1.2, 26.2, and 26.3 for every push and pull request, on Linux and on Windows. A
   release is published by hand from the verified artifact.
 
-## v0.9.0 — *Terroir & Mortar* `[Planned]`
+## v0.9.0 — *Terroir & Mortar* `[Verified]`
 
 Where the water came from changes the brew, and preparation changes the ingredient.
 
 - **Modifier pipeline.** Ordered and capped inside `ExtractionEngine`. The pipeline is sampled
   **once**, at recipe lock, and frozen into `ext.env` so a batch cannot change its own rules.
   `active-sessions.json` moves to schema v2 to carry it.
-- **Origins.** Sky-exposed rainwater origin (`Long2ByteOpenHashMap` plus `water-origins.json`),
-  altitude, and a Nether speed-versus-window trade-off.
-- **Weather.** Lunar phase and thunderstorm category bonuses.
+- **Origins.** Sky-exposed rainwater origin tracked in a per-world `LongOpenHashSet` in memory;
+  no file is written. A vessel carries `water_origin: rainwater` when it scoops from such a cauldron.
+  The altitude threshold `terroir.high-altitude-y` (default 200) and a Nether speed-versus-window trade-off.
+- **Weather.** Lunar phase and thunderstorm category bonuses, capped at +5 score total.
 - **Preparation.** Grinding through a Crafting Table or Stonecutter, and drying through a Campfire or
-  Smoker, both behind one `IngredientMatcher` abstraction so the session rules stay untouched. The
-  matcher also accepts custom PDC tags or `item_model` keys, so ingredients from other plugins can
-  join a recipe.
+  Smoker, both behind one `IngredientMatcher` abstraction so the session rules stay untouched.
+  Discovery happens once per player on the first station interaction, resolving keys
+  `artisanbrewing:prep_*` and `artisanbrewing:vessel_*` from the recipe book.
 
 ## v0.9.5 — *Almanac & Cellar* `[Planned]`
 

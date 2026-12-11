@@ -4,7 +4,6 @@ import com.server.brewing.BrewingPlugin
 import com.server.brewing.config.Recipe
 import com.server.brewing.engine.BrewStation
 import com.server.brewing.engine.ExtractionEngine
-import com.server.brewing.engine.HeatSource
 import com.server.brewing.engine.QualityTier
 import com.server.brewing.engine.SensoryCues
 import com.server.brewing.state.BrewContext
@@ -60,7 +59,7 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
             when (context.state()) {
                 BrewState.INFUSING -> showInfusing(cauldron, context, watchers, surfaceCount)
                 BrewState.BREWING ->
-                    showBrewing(cauldron, context, heat, watchers, surfaceCount, ticks)
+                    showBrewing(cauldron, context, watchers, surfaceCount, ticks)
                 BrewState.RUINED ->
                     showRuined(cauldron, context, watchers, surfaceCount, ticks)
                 BrewState.HARVESTED -> {
@@ -136,18 +135,14 @@ class CauldronVisualTask(private val plugin: BrewingPlugin) : Runnable {
     private fun showBrewing(
         cauldron: Block,
         context: BrewContext,
-        heat: HeatSource,
         watchers: List<Player>,
         surfaceCount: Int,
         ticks: Long
     ) {
         val recipe = context.recipe() ?: return
         val config = plugin.pluginConfig()
-        val effective = ExtractionEngine.effectiveElapsedSeconds(
-            context.elapsedNanos(),
-            config.multiplier(heat)
-        )
-        val window = recipe.windowTimeSeconds * config.windowMultiplier(heat)
+        val effective = context.effectiveSeconds(config)
+        val window = context.windowSeconds(config)
         val tier = if (context.isSpoiled(effective, recipe.idealTimeSeconds, window)) {
             QualityTier.BURNT
         } else {

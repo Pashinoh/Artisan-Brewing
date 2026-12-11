@@ -51,6 +51,15 @@ data class BrewPayload(
         /** Extension entry that marks a vessel that holds clean water. */
         const val EXT_IS_WATER = "is_water"
 
+        /** Extension entry that holds the sampled environment of a brew. */
+        const val EXT_ENV = "env"
+
+        /** Extension entry that holds the origin of the water of a drink. */
+        const val EXT_WATER_ORIGIN = "water_origin"
+
+        /** The origin of rain water. */
+        const val WATER_ORIGIN_RAINWATER = "rainwater"
+
         private val GSON: Gson = GsonBuilder().serializeNulls().create()
 
         /**
@@ -139,6 +148,35 @@ data class BrewPayload(
      * The 1-based batch index of the bottle, or null.
      */
     fun batchIndex(): Int? = extensionNumber(EXT_BATCH_INDEX)?.toInt()
+
+    /**
+     * The sampled environment of the brew, or null when it carries none.
+     *
+     * The extension object is parsed into untyped values, so the entry arrives
+     * as a map of strings to untyped numbers and lists.
+     */
+    fun environment(): Map<String, Any>? {
+        val entries = ext?.get(EXT_ENV) as? Map<*, *> ?: return null
+        val environment = LinkedHashMap<String, Any>()
+        for ((key, value) in entries) {
+            val name = key as? String ?: continue
+            environment[name] = value ?: continue
+        }
+        return environment
+    }
+
+    /**
+     * The origin of the water of the drink, or null when it carries none.
+     */
+    fun waterOrigin(): String? {
+        val value = ext?.get(EXT_WATER_ORIGIN) as? String ?: return null
+        return value.trim().ifEmpty { null }
+    }
+
+    /**
+     * True when the water of the drink is rain water.
+     */
+    fun isRainwater(): Boolean = waterOrigin() == WATER_ORIGIN_RAINWATER
 
     /**
      * True when the vessel holds clean water instead of a brew.

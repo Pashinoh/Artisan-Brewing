@@ -6,6 +6,40 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The normative behavioral contract lives in
 [`openspec/specs/`](openspec/specs/); planned work lives in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
+## [0.9.0] - 2026-12-11 — *Terroir & Mortar*
+
+The release adds environmental traits to brewing: water provenance, cauldron environment, and prepared ingredients.
+
+### Added
+
+- **Rain water provenance.** A cauldron filled by a storm while open to the sky is tracked in memory;
+  no file is written. A vessel carries `water_origin: rainwater` when it scoops from such a cauldron.
+  The origin dies when plain water mixes in or resets when the cauldron empties.
+- **Five terroir traits.** The traits are sampled once at recipe lock and frozen for the session.
+  - `NETHER` — speed ×1.25, window ×0.75, +3 score and +0.15 potency for `ARTISAN` brews only
+    (duration multiplier never above ×1.40)
+  - `RAINWATER` — window ×1.25
+  - `HIGH_ALTITUDE` — window ×1.25, at or above `terroir.high-altitude-y` (default 200)
+  - `FULL_MOON` — +3 score
+  - `THUNDERSTORM` — +3 score
+  The two timing traits together never widen the window past ×1.35; the two quality traits together
+  never add more than +5 score; no trait changes the tier of a brew.
+- **Preparations.** `preparations.yml` declares preparations with their base material, kind
+  (`crushed` or `dried`), and stations. A crushed preparation is shapeless at the Crafting Table and
+  cut at the Stonecutter; a dried preparation cooks for 100 ticks at the Campfire or Smoker. Each
+  prepared item carries the tag of its preparation (e.g., `WHEAT:crushed` for crushed wheat). Shipped
+  preparations: `WHEAT:crushed` (Crafting Table, Stonecutter), `APPLE:dried` (Campfire, Smoker).
+- **Recipe-book discovery.** On the first interaction with a valid brewing station, the plugin discovers
+  all recipes with keys `artisanbrewing:prep_*` and `artisanbrewing:vessel_*` from the vanilla recipe
+  book, once per player. The shipped recipe is `crushed_honey_tea` (WHEAT:crushed + HONEY_BOTTLE).
+- **Session persistence v2.** `active-sessions.json` records the sampled environmental traits.
+- **Configuration.** `terroir.high-altitude-y` (default 200) sets the height at which a cauldron counts
+  as high altitude for the `HIGH_ALTITUDE` trait.
+
+### Changed
+
+- The project version is `0.9.0`; the artifact is `artisan-brewing-0.9.0.jar`.
+
 ## [0.8.5] - 2026-12-10 — *Sips, Scents & Vessels*
 
 The stable release of *Sips, Scents & Vessels*: a vessel blends the brews it receives and carries
