@@ -1,4 +1,4 @@
-# brew-water-provenance Specification
+# Spec Delta
 
 ## Purpose
 
@@ -6,7 +6,7 @@ Establishing where the water of a brew comes from: which cauldrons hold rain wat
 provenance is remembered without a second file, and how a vessel carries it from the cauldron to
 the brew and back.
 
-## Requirements
+## ADDED Requirements
 
 ### Requirement: Rainwater cauldrons are tracked in memory
 The system SHALL keep the cauldrons that hold rain water in an in-memory set of packed block positions per world inside `ActiveCauldronRegistry`, SHALL NOT write the water origin to a separate file, and SHALL look the origin up in constant time without scanning the world.

@@ -1,4 +1,4 @@
-# brew-terroir Specification
+# Spec Delta
 
 ## Purpose
 
@@ -6,7 +6,7 @@ Establishing the environmental traits of a brew: which traits are active around 
 each of them does to the extraction, how the sampled traits are frozen into the brew, and how the
 player sees them.
 
-## Requirements
+## ADDED Requirements
 
 ### Requirement: The traits are sampled once at recipe lock
 The system SHALL sample the active environmental traits of the cauldron exactly once, when a recipe locks and the session enters `BREWING`, and SHALL apply that sample to the whole session.

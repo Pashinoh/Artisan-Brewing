@@ -1,4 +1,4 @@
-# brew-preparation Specification
+# Spec Delta
 
 ## Purpose
 
@@ -6,7 +6,7 @@ Establishing how an ingredient is prepared before it is brewed: which preparatio
 vanilla station produces them, how one matcher resolves a raw or a prepared item into an
 ingredient, and how the recipes of the plugin are discovered in the vanilla recipe book.
 
-## Requirements
+## ADDED Requirements
 
 ### Requirement: The preparations are configured
 The system SHALL load the preparations of the ingredients from `preparations.yml`, where every entry names a base material, a preparation kind of `crushed` or `dried`, the vanilla stations that produce it, the persistent data tag the prepared item carries, and its optional `item_model`, and SHALL skip an entry that is faulty and report it in the log.
