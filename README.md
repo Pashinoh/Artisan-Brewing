@@ -6,7 +6,7 @@ thermal-extraction brewing station. No client mod, no resource pack, no NMS.
 ## Quick Start
 
 1. Requirements: PaperMC 26.1+, Java 25.
-2. Download the release jar (`artisan-brewing-0.8.5.jar`) from the
+2. Download the release jar (`artisan-brewing-0.9.0.jar`) from the
    [releases page](https://github.com/Pashinoh/Artisan-Brewing/releases)
    and drop it into `plugins/`.
 3. Restart the server. Paper resolves the Kotlin stdlib from Maven Central on first load; an

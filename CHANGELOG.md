@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The normative behavioral contract lives in
 [`openspec/specs/`](openspec/specs/); planned work lives in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
-## [0.9.0-beta.1] - 2026-12-11 — *Terroir & Mortar*
+## [0.9.0] - 2026-12-11 — *Terroir & Mortar*
 
 The release adds environmental traits to brewing: water provenance, cauldron environment, and prepared ingredients.
 
@@ -35,6 +35,10 @@ The release adds environmental traits to brewing: water provenance, cauldron env
 - **Session persistence v2.** `active-sessions.json` records the sampled environmental traits.
 - **Configuration.** `terroir.high-altitude-y` (default 200) sets the height at which a cauldron counts
   as high altitude for the `HIGH_ALTITUDE` trait.
+
+### Changed
+
+- The project version is `0.9.0`; the artifact is `artisan-brewing-0.9.0.jar`.
 
 ## [0.8.5] - 2026-12-10 — *Sips, Scents & Vessels*
 
