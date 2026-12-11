@@ -28,6 +28,9 @@ class CauldronProtectionListener(private val plugin: BrewingPlugin) : Listener {
         val broken = event.block
         val position = PackedBlockPos.of(broken)
 
+        // A broken cauldron holds no water any more, so its origin is gone.
+        plugin.sessions().clearRainwater(broken.world.uid, position)
+
         if (plugin.sessions().at(broken.world.uid, position) != null) {
             cancelSession(broken)
         } else {
@@ -83,6 +86,7 @@ class CauldronProtectionListener(private val plugin: BrewingPlugin) : Listener {
         val level = BrewStation.waterLevel(event.newState.blockData)
         val heated = BrewStation.heatSourceOf(block) != null
         val idle = level >= 1 && heated && plugin.sessions().at(block) == null
+        trackRainwater(block, position, event, level)
         if (idle) {
             plugin.sessions().markIdle(block.world.uid, position)
             if (event.reason == CauldronLevelChangeEvent.ChangeReason.BUCKET_EMPTY) {
@@ -105,6 +109,46 @@ class CauldronProtectionListener(private val plugin: BrewingPlugin) : Listener {
             return
         }
         plugin.sessions().clearIdle(block.world.uid, position)
+    }
+
+    /**
+     * Keeps the rain water mark of a cauldron in step with its water.
+     *
+     * A cauldron is marked only on a natural fill during a storm while it
+     * stands under the open sky: the reason excludes the bucket and the
+     * bottle, the storm excludes a fair weather fill, and the height excludes
+     * the dripstone, which is the highest block of its own column. The mark
+     * ends when the cauldron empties or when it receives water that is not
+     * rain water.
+     */
+    private fun trackRainwater(
+        block: Block,
+        position: PackedBlockPos,
+        event: CauldronLevelChangeEvent,
+        level: Int
+    ) {
+        val reason = event.reason
+        if (reason == CauldronLevelChangeEvent.ChangeReason.NATURAL_FILL) {
+            if (block.world.hasStorm() &&
+                block.world.getHighestBlockYAt(block.location) <= block.y
+            ) {
+                plugin.sessions().markRainwater(block.world.uid, position)
+            } else {
+                plugin.sessions().clearRainwater(block.world.uid, position)
+            }
+            return
+        }
+        if (reason == CauldronLevelChangeEvent.ChangeReason.BUCKET_FILL ||
+            reason == CauldronLevelChangeEvent.ChangeReason.BOTTLE_FILL
+        ) {
+            // Water that is not rain water arrived.
+            plugin.sessions().clearRainwater(block.world.uid, position)
+            return
+        }
+        if (level <= 0) {
+            // The cauldron is empty.
+            plugin.sessions().clearRainwater(block.world.uid, position)
+        }
     }
 
     private fun cancelSession(block: Block) {

@@ -36,4 +36,24 @@ class PluginConfigDefaultsTest {
         assertEquals(1.4, pluginConfig.multiplier(HeatSource.MAGMA_BLOCK))
         assertEquals(0.75, pluginConfig.windowMultiplier(HeatSource.MAGMA_BLOCK))
     }
+
+    @Test
+    fun theHighAltitudeHeightUsesItsDefault() {
+        val config = YamlConfiguration()
+
+        val pluginConfig = PluginConfig.load(config)
+
+        assertEquals(PluginConfig.DEFAULT_HIGH_ALTITUDE_Y, pluginConfig.highAltitudeY)
+        assertEquals(200, pluginConfig.highAltitudeY)
+    }
+
+    @Test
+    fun theHighAltitudeHeightIsReadFromTheConfig() {
+        val config = YamlConfiguration()
+        config.set("terroir.high-altitude-y", 320)
+
+        val pluginConfig = PluginConfig.load(config)
+
+        assertEquals(320, pluginConfig.highAltitudeY)
+    }
 }

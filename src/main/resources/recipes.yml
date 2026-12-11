@@ -69,3 +69,16 @@ recipes:
     effects:
       - {type: FIRE_RESISTANCE, duration_seconds: 180, amplifier: 0}
       - {type: SPEED, duration_seconds: 120, amplifier: 0}
+
+  # An ingredient key may name a preparation after a colon. The crushed wheat
+  # is made at a crafting table or a stonecutter, see `preparations.yml`.
+  - id: crushed_honey_tea
+    display_name: "<#D9A441>Crushed Honey Tea"
+    ingredients: [WHEAT:crushed, HONEY_BOTTLE]
+    ideal_time_seconds: 70
+    window_seconds: 18
+    color_hex: "#D9A441"
+    lore: ["<gray>Ground grain and honey, warm and slow."]
+    effects:
+      - {type: REGENERATION, duration_seconds: 90, amplifier: 0}
+      - {type: SPEED, duration_seconds: 60, amplifier: 0}

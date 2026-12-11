@@ -1,12 +1,13 @@
 package com.server.brewing.state
 
+import com.server.brewing.config.PluginConfig
 import com.server.brewing.config.Recipe
 import com.server.brewing.engine.ExtractionEngine
 import com.server.brewing.engine.HeatSource
 import com.server.brewing.engine.QualityTier
+import com.server.brewing.engine.TerroirSample
 import java.util.UUID
 import org.bukkit.Color
-import org.bukkit.Material
 import org.bukkit.Particle
 
 /**
@@ -18,7 +19,7 @@ import org.bukkit.Particle
 class BrewContext(val world: UUID, val position: PackedBlockPos) {
 
     private val id: UUID = UUID.randomUUID()
-    private val ingredients = mutableListOf<Material>()
+    private val ingredients = mutableListOf<String>()
     private val createdAtNanos: Long = System.nanoTime()
 
     private var state = BrewState.INFUSING
@@ -33,12 +34,16 @@ class BrewContext(val world: UUID, val position: PackedBlockPos) {
     private var lastInputNano: Long = 0L
     private var surfaceTint: SurfaceTint? = null
     private var visualTicks: Long = 0L
+    private var terroir: TerroirSample = TerroirSample.EMPTY
 
     fun id(): UUID = id
 
     fun state(): BrewState = state
 
-    fun ingredients(): List<Material> = ingredients.toList()
+    /**
+     * The ingredient keys collected so far.
+     */
+    fun ingredients(): List<String> = ingredients.toList()
 
     fun recipe(): Recipe? = recipe
 
@@ -75,9 +80,11 @@ class BrewContext(val world: UUID, val position: PackedBlockPos) {
 
     /**
      * Adds ingredient to the collected list.
+     *
+     * @param key ingredient key of the item that was added
      */
-    fun addIngredient(material: Material) {
-        ingredients.add(material)
+    fun addIngredient(key: String) {
+        ingredients.add(key)
         invalidateSurfaceTint()
     }
 
@@ -162,12 +169,56 @@ class BrewContext(val world: UUID, val position: PackedBlockPos) {
 
     /**
      * Locks the recipe and starts extraction time calculation.
+     *
+     * The environment of the cauldron is sampled at this moment and frozen with
+     * the session, so a storm that starts later never changes the brew.
+     *
+     * @param lockedRecipe the recipe that was completed
+     * @param source       the heat source under the cauldron
+     * @param sample       the environment sampled at the lock
      */
-    fun lock(lockedRecipe: Recipe, source: HeatSource) {
+    fun lock(
+        lockedRecipe: Recipe,
+        source: HeatSource,
+        sample: TerroirSample = TerroirSample.EMPTY
+    ) {
         recipe = lockedRecipe
         heatSource = source
+        terroir = sample
         lockedAtNanos = System.nanoTime()
         state = BrewState.BREWING
+    }
+
+    /**
+     * The environment sampled at the lock of this session.
+     */
+    fun terroir(): TerroirSample = terroir
+
+    /**
+     * The effective extraction time of this session.
+     *
+     * The heat of the cauldron and the traits of the environment both stretch
+     * the extraction, so every reader of the time uses the same value.
+     *
+     * @param config the settings of the plugin
+     */
+    fun effectiveSeconds(config: PluginConfig): Double {
+        val source = heatSource ?: return 0.0
+        return ExtractionEngine.effectiveElapsedSeconds(
+            elapsedNanos(),
+            config.multiplier(source) * terroir.speedMultiplier
+        )
+    }
+
+    /**
+     * The ripening window of this session.
+     *
+     * @param config the settings of the plugin
+     */
+    fun windowSeconds(config: PluginConfig): Double {
+        val locked = recipe ?: return 0.0
+        val source = heatSource ?: return locked.windowTimeSeconds.toDouble()
+        return locked.windowTimeSeconds * config.windowMultiplier(source) * terroir.windowMultiplier
     }
 
     /**
@@ -202,10 +253,13 @@ class BrewContext(val world: UUID, val position: PackedBlockPos) {
 
     /**
      * Restores a persisted infusion without starting the extraction timer.
+     *
+     * @param keys      ingredient keys of the session
+     * @param harvested bottles already drawn from the batch
      */
-    fun restoreInfusion(materials: List<Material>, harvested: Int) {
+    fun restoreInfusion(keys: List<String>, harvested: Int) {
         ingredients.clear()
-        ingredients.addAll(materials)
+        ingredients.addAll(keys)
         bottlesHarvested = harvested
         state = BrewState.INFUSING
     }
@@ -213,19 +267,28 @@ class BrewContext(val world: UUID, val position: PackedBlockPos) {
     /**
      * Restores a persisted brew. The lock timestamp is rebuilt from the stored elapsed
      * time so that the extraction clock continues where it stopped instead of restarting.
+     *
+     * The sampled environment is restored with the session, so a brew that locked
+     * with active traits keeps them after the restart.
+     *
+     * @param keys      ingredient keys of the session
+     * @param harvested bottles already drawn from the batch
+     * @param sample    environment sampled at the lock
      */
     fun restoreBrewing(
         lockedRecipe: Recipe,
         source: HeatSource,
-        materials: List<Material>,
+        keys: List<String>,
         harvested: Int,
-        elapsedNanos: Long
+        elapsedNanos: Long,
+        sample: TerroirSample = TerroirSample.EMPTY
     ) {
         ingredients.clear()
-        ingredients.addAll(materials)
+        ingredients.addAll(keys)
         bottlesHarvested = harvested
         recipe = lockedRecipe
         heatSource = source
+        terroir = sample
         lockedAtNanos = System.nanoTime() - elapsedNanos
         state = BrewState.BREWING
     }

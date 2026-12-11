@@ -2,7 +2,6 @@ package com.server.brewing.config
 
 import java.util.Locale
 import org.bukkit.Color
-import org.bukkit.Material
 import org.bukkit.configuration.ConfigurationSection
 import org.bukkit.configuration.MemoryConfiguration
 
@@ -17,12 +16,12 @@ class RecipeRegistry {
     private val recipes = LinkedHashMap<String, Recipe>()
 
     /**
-     * Every material declared as an ingredient in at least one loaded recipe.
+     * Every ingredient key declared in at least one loaded recipe.
      *
-     * Items outside this pool are foreign to the brewing machine: they are
+     * Keys outside this pool are foreign to the brewing machine: they are
      * rejected without being consumed and without ruining a running session.
      */
-    var globalIngredientPool: Set<Material> = emptySet()
+    var globalIngredientPool: Set<String> = emptySet()
         private set
 
     /**
@@ -99,7 +98,7 @@ class RecipeRegistry {
      * Recipes with ingredient lists starting with [collected] and still having
      * remaining ingredients. Used to determine if the next ingredient can still continue the session.
      */
-    fun candidatesFor(collected: List<Material>): List<Recipe> {
+    fun candidatesFor(collected: List<String>): List<Recipe> {
         val candidates = mutableListOf<Recipe>()
         for (recipe in recipes.values) {
             if (recipe.ingredients.size > collected.size && recipe.startsWith(collected)) {
@@ -115,7 +114,7 @@ class RecipeRegistry {
      * Used to test an off hand item without touching the session: a list that is
      * a prefix of a recipe can still become a brew.
      */
-    fun isValidPrefix(candidate: List<Material>): Boolean {
+    fun isValidPrefix(candidate: List<String>): Boolean {
         for (recipe in recipes.values) {
             if (recipe.startsWith(candidate)) {
                 return true
@@ -154,22 +153,25 @@ class RecipeRegistry {
     data class MatchResult(val match: Match, val recipe: Recipe?)
 
     /**
-     * Determines if [material] can continue the list of collected ingredients.
+     * Determines if [key] can continue the list of collected ingredients.
      *
-     * Material that is not an ingredient in any recipe is foreign to the brewing
-     * machine and is rejected without being consumed. Material that is a known
+     * A key that is not an ingredient in any recipe is foreign to the brewing
+     * machine and is rejected without being consumed. A key that is a known
      * ingredient but doesn't match the recipe order makes the session ruined.
+     *
+     * @param collected ingredient keys collected so far
+     * @param key       ingredient key of the item that was added
      */
-    fun evaluate(collected: List<Material>, material: Material): MatchResult {
-        if (!isIngredient(material)) {
+    fun evaluate(collected: List<String>, key: String): MatchResult {
+        if (!isIngredient(key)) {
             return MatchResult(Match.NOT_INGREDIENT, null)
         }
         for (recipe in recipes.values) {
             if (recipe.ingredients.size > collected.size
                 && recipe.startsWith(collected)
-                && recipe.ingredients[collected.size] == material
+                && recipe.ingredients[collected.size] == key
             ) {
-                val next = collected + material
+                val next = collected + key
                 if (recipe.matchesExactly(next)) {
                     return MatchResult(Match.COMPLETE, recipe)
                 }
@@ -180,14 +182,15 @@ class RecipeRegistry {
     }
 
     /**
-     * True if material is used as an ingredient in at least one recipe.
+     * True if the key is used as an ingredient in at least one recipe.
      */
-    fun isIngredient(material: Material): Boolean = globalIngredientPool.contains(material)
+    fun isIngredient(key: String?): Boolean =
+        key != null && globalIngredientPool.contains(key)
 
     /**
      * Recipe with ingredient lists exactly matching [collected].
      */
-    fun exactMatch(collected: List<Material>): Recipe? {
+    fun exactMatch(collected: List<String>): Recipe? {
         for (recipe in recipes.values) {
             if (recipe.matchesExactly(collected)) {
                 return recipe
@@ -243,7 +246,7 @@ class RecipeRegistry {
             )
         }
 
-        private fun parseIngredients(section: ConfigurationSection): List<Material> {
+        private fun parseIngredients(section: ConfigurationSection): List<String> {
             val raw = section.getStringList("ingredients")
             if (raw.size < Recipe.MIN_INGREDIENTS || raw.size > Recipe.MAX_INGREDIENTS) {
                 throw InvalidRecipeException(
@@ -251,11 +254,13 @@ class RecipeRegistry {
                         "and ${Recipe.MAX_INGREDIENTS} (found ${raw.size})"
                 )
             }
-            val ingredients = mutableListOf<Material>()
+            val ingredients = mutableListOf<String>()
             for (name in raw) {
-                val material = Material.matchMaterial(name.trim())
-                    ?: throw InvalidRecipeException("ingredient '$name' is not a known Minecraft material")
-                ingredients.add(material)
+                val key = IngredientMatcher.normalize(name)
+                    ?: throw InvalidRecipeException(
+                        "ingredient '$name' is not a known ingredient key"
+                    )
+                ingredients.add(key)
             }
             return ingredients
         }

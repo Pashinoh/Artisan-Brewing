@@ -92,7 +92,7 @@ try {
     Write-Host "Plugin packages found:"
     foreach ($pkg in $PluginPackages) { Write-Host "  $pkg" }
 
-    $ResourceFiles = @("plugin.yml", "config.yml", "messages.yml", "recipes.yml", "vessels.yml")
+    $ResourceFiles = @("plugin.yml", "config.yml", "messages.yml", "recipes.yml", "vessels.yml", "preparations.yml")
     Write-Host "`nResource files:"
     $FoundResources = @()
     foreach ($res in $ResourceFiles) {

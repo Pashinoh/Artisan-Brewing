@@ -126,4 +126,31 @@ class ActiveCauldronRegistryTest {
         assertEquals(0, registry.idleCountInChunk(world, pos.chunk()))
         assertEquals(0, registry.cauldronsInChunk(world, pos.chunk()))
     }
+
+    @Test
+    fun rainWaterCauldronsAreMarkedAndCleared() {
+        val registry = ActiveCauldronRegistry(16)
+        val pos = position(0, 64, 0)
+
+        assertFalse(registry.isRainwater(world, pos))
+
+        registry.markRainwater(world, pos)
+        assertTrue(registry.isRainwater(world, pos))
+        // The mark belongs to its world.
+        assertFalse(registry.isRainwater(otherWorld, pos))
+
+        registry.clearRainwater(world, pos)
+        assertFalse(registry.isRainwater(world, pos))
+    }
+
+    @Test
+    fun clearingTheRegistryForgetsTheRainWater() {
+        val registry = ActiveCauldronRegistry(16)
+        val pos = position(0, 64, 0)
+        registry.markRainwater(world, pos)
+
+        registry.clear()
+
+        assertFalse(registry.isRainwater(world, pos))
+    }
 }

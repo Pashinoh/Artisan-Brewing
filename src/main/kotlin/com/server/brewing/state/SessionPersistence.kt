@@ -34,6 +34,9 @@ class SessionPersistence(private val directory: File) {
     /**
      * Reads `active-sessions.json` and deletes it right away.
      *
+     * A file of the previous schema version is read as well: its sessions are
+     * restored with an empty environment, so the upgrade never loses a session.
+     *
      * @return the persisted sessions, empty when the file is missing or unreadable
      */
     fun load(): List<PersistedSession> {
@@ -52,7 +55,8 @@ class SessionPersistence(private val directory: File) {
         } catch (e: RuntimeException) {
             return emptyList()
         }
-        if (document == null || document.version != CURRENT_VERSION) {
+        val version = document?.version ?: return emptyList()
+        if (version != CURRENT_VERSION && version != LEGACY_VERSION) {
             return emptyList()
         }
         return document.sessions.orEmpty()
@@ -74,9 +78,10 @@ class SessionPersistence(private val directory: File) {
             sessionState.name,
             context.recipe()?.id,
             context.heatSource()?.name,
-            context.ingredients().map { it.name },
+            context.ingredients(),
             context.bottlesHarvested(),
-            context.elapsedNanos()
+            context.elapsedNanos(),
+            context.terroir().names()
         )
     }
 
@@ -93,7 +98,8 @@ class SessionPersistence(private val directory: File) {
         @SerializedName("heat_source") val heatSource: String?,
         @SerializedName("ingredients") val ingredients: List<String>?,
         @SerializedName("bottles_harvested") val bottlesHarvested: Int?,
-        @SerializedName("elapsed_nanos") val elapsedNanos: Long?
+        @SerializedName("elapsed_nanos") val elapsedNanos: Long?,
+        @SerializedName("traits") val traits: List<String>?
     )
 
     private data class Document(
@@ -103,7 +109,10 @@ class SessionPersistence(private val directory: File) {
 
     companion object {
         /** Schema version of the session file. */
-        const val CURRENT_VERSION = 1
+        const val CURRENT_VERSION = 2
+
+        /** Schema version of the session file before the environment was stored. */
+        const val LEGACY_VERSION = 1
 
         /** File name inside the plugin data folder. */
         const val FILE_NAME = "active-sessions.json"

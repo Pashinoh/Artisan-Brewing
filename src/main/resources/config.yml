@@ -20,3 +20,6 @@ heat-window-multipliers:
   CAMPFIRE: 1.0
   SOUL_CAMPFIRE: 1.25
   MAGMA_BLOCK: 0.75
+#height at which a cauldron counts as high altitude
+terroir:
+  high-altitude-y: 200

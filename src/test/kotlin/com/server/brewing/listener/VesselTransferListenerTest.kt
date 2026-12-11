@@ -712,6 +712,91 @@ class VesselTransferListenerTest : PluginTestBase() {
     }
 
     /**
+     * A cauldron with clean rain water and no brew.
+     */
+    private fun rainCauldron(level: Int): Block {
+        val block = idleCauldron(level)
+        plugin.sessions().markRainwater(world.uid, PackedBlockPos.of(block))
+        return block
+    }
+
+    /**
+     * A vessel that holds rain water.
+     */
+    private fun rainWaterVessel(sipsLeft: Int = 1): ItemStack {
+        val preset = requireNotNull(plugin.vessels().byId("carafe"))
+        return plugin.beverages().createWaterVessel(preset, sipsLeft, true)
+    }
+
+    @Test
+    fun aVesselScoopsRainWaterFromARainCauldron() {
+        rainCauldron(3)
+        player.inventory.setItemInMainHand(vessel())
+
+        server.pluginManager.callEvent(interact())
+
+        val payload = requireNotNull(plugin.beverages().payloadOf(player.inventory.itemInMainHand))
+        assertTrue(payload.isRainwater())
+        assertEquals("rainwater", payload.waterOrigin())
+    }
+
+    @Test
+    fun plainWaterEndsTheRainWaterOfTheVessel() {
+        rainCauldron(3)
+        player.inventory.setItemInMainHand(waterVessel(sipsLeft = 1))
+
+        server.pluginManager.callEvent(interact())
+
+        val payload = requireNotNull(plugin.beverages().payloadOf(player.inventory.itemInMainHand))
+        assertFalse(payload.isRainwater())
+        assertNull(payload.waterOrigin())
+        assertEquals(2, portionOf(player.inventory.itemInMainHand).sipsLeft)
+    }
+
+    @Test
+    fun aRainWaterVesselRefillsACauldron() {
+        val cauldron = world.getBlockAt(0, 64, 0)
+        cauldron.type = Material.CAULDRON
+        player.inventory.setItemInMainHand(rainWaterVessel(sipsLeft = 1))
+
+        server.pluginManager.callEvent(interact())
+
+        assertTrue(plugin.sessions().isRainwater(world.uid, PackedBlockPos.of(cauldron)))
+    }
+
+    @Test
+    fun aPlainWaterVesselEndsTheRainWaterOfTheCauldron() {
+        val cauldron = rainCauldron(1)
+        player.inventory.setItemInMainHand(waterVessel(sipsLeft = 1))
+
+        server.pluginManager.callEvent(interact())
+
+        assertFalse(plugin.sessions().isRainwater(world.uid, PackedBlockPos.of(cauldron)))
+    }
+
+    @Test
+    fun aRainWaterVesselIsDecantedIntoARainWaterBottle() {
+        player.inventory.setItemInMainHand(rainWaterVessel(sipsLeft = 2))
+        player.inventory.setItemInOffHand(ItemStack(Material.GLASS_BOTTLE))
+
+        server.pluginManager.callEvent(interact())
+
+        val payload = requireNotNull(plugin.beverages().payloadOf(player.inventory.itemInOffHand))
+        assertTrue(payload.isRainwater())
+    }
+
+    @Test
+    fun aPlainWaterBottleCarriesNoOrigin() {
+        player.inventory.setItemInMainHand(waterVessel(sipsLeft = 2))
+        player.inventory.setItemInOffHand(ItemStack(Material.GLASS_BOTTLE))
+
+        server.pluginManager.callEvent(interact())
+
+        // A plain water bottle carries no payload at all, so it has no origin.
+        assertNull(plugin.beverages().payloadOf(player.inventory.itemInOffHand))
+    }
+
+    /**
      * A bottle that was already partly drunk.
      */
     private fun dividedBottle(): ItemStack {

@@ -1,0 +1,26 @@
+# The prepared ingredients of Artisan Brewing.
+#
+# A preparation names the material it is made of, the kind of preparation, the
+# vanilla stations that produce it, and the tag the prepared item carries. The
+# tag becomes part of the ingredient key of the item, so a recipe can name
+# `WHEAT:crushed` and never the raw wheat.
+#
+# The kinds and their stations:
+#   crushed   CRAFTING_TABLE, STONECUTTER
+#   dried     CAMPFIRE, SMOKER
+#
+# The optional `item_model` points at a model of a resource pack the server
+# owner may add. Without one the prepared item keeps the look of the raw one.
+
+preparations:
+  - material: WHEAT
+    kind: crushed
+    stations: [CRAFTING_TABLE, STONECUTTER]
+    tag: wheat_crushed
+    item_model: ""
+
+  - material: APPLE
+    kind: dried
+    stations: [CAMPFIRE, SMOKER]
+    tag: apple_dried
+    item_model: ""
